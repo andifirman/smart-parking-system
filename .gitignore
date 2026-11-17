@@ -39,3 +39,9 @@ Thumbs.db
 RUN_SERVICE.md
 
 /TEMPORARY
+
+# Workspace tools and browser checks
+.turbo/
+playwright-report/
+test-results/
+.impeccable/review/

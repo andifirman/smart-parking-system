@@ -1,0 +1,11 @@
+{
+  "name": "@parking/api",
+  "private": true,
+  "scripts": {
+    "dev": "uv --directory ../.. run --locked uvicorn apps.api.app.main:app --host 127.0.0.1 --port 8000 --reload",
+    "start": "uv --directory ../.. run --locked uvicorn apps.api.app.main:app --host 127.0.0.1 --port 8000",
+    "lint": "uv --directory ../.. run --locked ruff check .",
+    "typecheck": "uv --directory ../.. run --locked python -m compileall -q apps/api packages/vision infrastructure/scripts/export_openapi.py",
+    "test": "uv --directory ../.. run --locked python -m pytest"
+  }
+}

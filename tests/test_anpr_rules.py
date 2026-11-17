@@ -1,7 +1,10 @@
 import cv2
 import numpy as np
+import pytest
 
-from apps.vision.src.recognition.anpr_service import (
+from parking_vision.recognition.anpr_service import (
+    AnprService,
+    AnprSettings,
     candidate_score,
     decision_status,
     normalize_plate_text,
@@ -72,3 +75,9 @@ def test_warp_plate_polygon_rectifies_oblique_mask() -> None:
 
     assert rectified is not None
     assert rectified.shape[1] > rectified.shape[0]
+
+
+def test_missing_model_assets_fail_before_initializing_runtimes(tmp_path) -> None:
+    settings = AnprSettings(detector_path=tmp_path / "missing.pt", recognizer_dir=tmp_path / "recognizer")
+    with pytest.raises(FileNotFoundError, match="YOLO detector not found"):
+        AnprService(settings)

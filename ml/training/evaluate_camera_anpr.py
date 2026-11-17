@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import csv
-import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PROJECT_ROOT))
 
-from apps.vision.src.recognition.anpr_service import AnprService, AnprSettings
+from parking_vision.recognition.anpr_service import AnprService, AnprSettings
 
 MODEL_PATH = PROJECT_ROOT / "ml/experiments/yolo_plate_segmentation/yolo11n_plate_seg_v2_camera/weights/best.pt"
 RECOGNIZER_DIR = PROJECT_ROOT / "ml/weights/anpr/recognizer"

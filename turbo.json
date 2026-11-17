@@ -1,0 +1,40 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "start": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**"
+      ]
+    },
+    "lint": {},
+    "typecheck": {},
+    "test": {
+      "cache": false
+    }
+  },
+  "globalDependencies": [
+    "pyproject.toml",
+    "uv.lock",
+    "packages/vision/**",
+    "tests/**",
+    "infrastructure/scripts/export_openapi.py"
+  ],
+  "globalPassThroughEnv": [
+    "APP_ENV",
+    "ANPR_*",
+    "ARDUINO_*",
+    "UV_*",
+    "PADDLE_*"
+  ]
+}

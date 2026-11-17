@@ -1,409 +1,244 @@
 # Smart Parking System
 
-## What This Application Does
+A local license-plate inspection application with image uploads, webcam captures,
+YOLO detection/segmentation, PaddleOCR recognition, and an optional Arduino
+vehicle-presence trigger. `ACCEPT` is a recognition result, not permission to enter.
+Vehicle authorization, parking records, authentication, RTSP, and barrier control
+are future work.
 
-Smart Parking System is an automated parking access project that combines IP
-camera capture, Automatic Number Plate Recognition (ANPR), access validation,
-and a physical barrier controller.
-
-The intended flow is:
-
-```text
-IP Camera / Webcam
-        |
-        v
-YOLO license-plate detector
-        |
-        v
-Plate crop and image preprocessing
-        |
-        v
-OCR / plate-text recognizer
-        |
-        v
-Access decision
-        |
-        v
-ESP32 / Arduino barrier controller
-```
-
-ANPR is the Computer Vision capability inside the product, not the name of the
-entire application. The current development phase focuses on detecting an
-Indonesian license plate in an image and converting the detected crop into a
-license-plate string.
-
-## Repository Structure
+## Monorepo
 
 ```text
-005. Smart Parking System/
-|-- apps/
-|   |-- api/             # Backend API
-|   |-- vision/          # Production Computer Vision modules
-|   `-- web/             # Operator dashboard
-|-- data/                # Local datasets and captures (ignored by Git)
-|-- docs/                # Product and engineering documentation
-|-- firmware/            # ESP32 / Arduino barrier-controller firmware
-|-- infrastructure/      # Deployment and operational resources
-|-- ml/
-|   |-- experiments/     # Generated training outputs (ignored by Git)
-|   |-- notebooks/       # Research and model-development notebooks
-|   |-- training/        # Future reusable training code
-|   `-- weights/         # Local model weights (ignored by Git)
-`-- tests/
+apps/
+  api/                 FastAPI application and sensor bridge
+  web/                 React + Vite + TypeScript inspection workspace
+packages/
+  vision/              Installable parking_vision library and research camera config
+ml/
+  notebooks/           Research, labeling, training, and evaluation notebooks
+  training/            Dataset, training, and evaluation scripts
+  weights/             Local runtime model artifacts (ignored)
+  experiments/         Generated training artifacts (ignored)
+firmware/arduino/       Vehicle sensor firmware and barrier placeholder
+infrastructure/scripts/ Model packaging and OpenAPI export
 ```
 
-The notebooks live in `ml/notebooks/`, not at the repository root.
+Frontend: TanStack Router and Query, Tailwind CSS v4, official shadcn components
+with Radix primitives. npm workspaces and Turborepo coordinate application tasks;
+uv manages the root Python environment and editable vision workspace member.
 
-## Current Notebooks
+## Setup (Windows, macOS, Linux)
 
-### `01_license_plate_detection_and_ocr_baseline.ipynb`
+Install Git, [Node.js](https://nodejs.org/) **22.12+** (Node 22 LTS recommended),
+[npm](https://docs.npmjs.com/) **10+** (included with Node.js), and
+[uv](https://docs.astral.sh/uv/getting-started/installation/).
+The committed `.python-version` selects Python **3.12**, which uv can install.
 
-Establishes the OCR baseline using the plate crops and Pascal VOC annotations
-from the Indonesian Plate Number dataset. It reports exact-match accuracy,
-character similarity, OCR confidence, and processing latency.
+From the repository root:
 
-### `02_yolo_license_plate_detector_training.ipynb`
+```sh
+npm ci
+uv sync --locked
+```
 
-Audits and converts Pascal VOC annotations to Ultralytics YOLO format, creates
-deterministic train/validation/test splits, trains a YOLO11n plate detector,
-evaluates its mAP, and runs the end-to-end flow:
+When switching from the earlier setup, remove the generated `node_modules`
+directories at the repository root and under `apps/web` before running `npm ci`.
+The workspace now uses `package-lock.json` as its JavaScript dependency lockfile.
+
+The first Python sync downloads substantial ML dependencies. `uv.lock` locks
+runtime, development, and optional notebook dependencies; default sync installs
+runtime and development dependencies. Python 3.14 is not supported by this setup.
+PaddlePaddle 3.2.0 provides wheels for Apple Silicon macOS and supported Windows/
+Linux targets; an Intel Mac needs a supported Linux runtime for recognition.
+
+Copy `.env.example` to `.env` and configure any model-path or sensor overrides.
+Leave `ARDUINO_PORT` empty when no Arduino is attached. Never commit `.env`.
+
+## Develop and run
+
+```sh
+npm run dev
+```
+
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Turborepo starts Vite and
+FastAPI; Vite proxies `/api` and `/health` to the API at port 8000. Requests use
+relative URLs, so there is no frontend API secret or cross-origin configuration.
+
+For the built, single-address application:
+
+```sh
+npm run build
+npm start
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). FastAPI serves the build
+and assets. Build before starting or restart the API after the first build.
+API endpoints still work without a frontend build; `/` then returns a helpful 503.
+
+| Root command | Purpose |
+| --- | --- |
+| `npm run dev` | Frontend and API with reload |
+| `npm run build` | Type-check and build the frontend |
+| `npm start` | Serve the built app through FastAPI |
+| `npm run lint` | ESLint and Python Ruff checks |
+| `npm run typecheck` | TypeScript and Python compilation checks |
+| `npm test` | Frontend unit tests and Python tests |
+| `npm run test:e2e` | Mocked Chromium tests on desktop and mobile |
+| `npm run api:types` | Generate frontend types from FastAPI OpenAPI |
+| `npm run api:types:check` | Check committed API types for drift |
+
+Install Chromium once before browser tests:
+
+```sh
+npm exec --workspace @parking/web -- playwright install chromium
+```
+
+Browser tests use fake camera input and mocked API results; they do not require
+model weights or attached hardware. The API tests also use fake recognition.
+The original image geometry tests exercise OpenCV in the real Python environment.
+
+## Models and recognition
+
+The runtime expects:
 
 ```text
-full image -> YOLO bounding box -> plate crop -> EasyOCR -> normalized text
+ml/weights/anpr/license_plate_yolo11n.pt
+ml/weights/anpr/recognizer/inference.yml
 ```
 
-### `08_camera_plate_polygon_labeling.ipynb`
+The recognizer directory must contain the complete exported model, not just its
+YAML configuration. Obtain validated models through your model storage or train
+and export them locally. Trained model artifacts are not tracked in Git.
 
-Provides a resumable local UI for labeling four-corner license-plate polygons
-from `data/raw/camera_plate_v1/images/unlabeled/`. Labels are written in YOLO
-segmentation format without modifying or copying the source images.
+After the expected training outputs exist:
 
-## Prerequisites
-
-- Git
-- Python 3.11 or 3.12
-- Visual Studio Code
-- The VS Code **Python** and **Jupyter** extensions
-- Internet access for the initial dependency, dataset, and model downloads
-- At least 5 GB of free disk space
-
-An NVIDIA GPU is optional. OCR and inference work on CPU, but YOLO training can
-be considerably slower. Check the active PyTorch device in the first notebook
-cells before starting a long training run.
-
-### Parking-domain detector training
-
-The web application uses a YOLO detector fine-tuned for parking-camera images.
-Training is isolated in `.venv_yolo` so its CUDA-enabled PyTorch installation
-does not conflict with PaddleOCR in the main `.venv`.
-
-```powershell
-py -3.12 -m venv .venv_yolo
-.\.venv_yolo\Scripts\python.exe -m pip install ultralytics PyYAML
-.\.venv_yolo\Scripts\python.exe -m pip install "torch==2.14.1+cu126" "torchvision==0.29.1+cu126" --index-url https://download.pytorch.org/whl/cu126
-.\.venv_yolo\Scripts\python.exe ml\training\train_parking_plate_detector.py
-.\.venv\Scripts\python.exe infrastructure\scripts\package_anpr_models.py
+```sh
+uv run python infrastructure/scripts/package_anpr_models.py
 ```
 
-The training script expects the Roboflow parking dataset at
-`TEMPORARY/Test V2/`, writes the best checkpoint to
-`ml/experiments/yolo_license_plate_detector/yolo11n_parking_v2/weights/best.pt`,
-and evaluates it against the provided test split. Generated datasets, runs,
-and packaged weights remain ignored by Git.
+Packaging uses the camera-adapted segmentation checkpoint
+`ml/experiments/yolo_plate_segmentation/yolo11n_plate_seg_v2_camera/weights/best.pt`
+and the recognizer export
+`ml/experiments/paddleocr_plate_recognizer/inference_perspective_v3/`.
+It writes runtime artifacts and a SHA-256 manifest under `ml/weights/anpr/`.
+Only promote a model after evaluating its camera and legacy held-out sets.
 
-For oblique plates, build the polygon-only dataset and fine-tune the YOLO11n
-segmentation model in the isolated YOLO environment:
+The API reports degraded health while models are unavailable. Upload size/type
+checks run before inference, and decoded images are processed in memory.
+The service loads models lazily, prevents duplicate concurrent initialization,
+and serializes inference without blocking sensor polling.
 
-```powershell
-.\.venv_yolo\Scripts\python.exe ml\training\build_plate_segmentation_dataset.py
-.\.venv_yolo\Scripts\python.exe ml\training\train_plate_segmentation.py
-.\.venv\Scripts\python.exe infrastructure\scripts\package_anpr_models.py
-```
+`ANPR_DETECTION_THRESHOLD`, `ANPR_ACCEPT_THRESHOLD`, and
+`ANPR_REVIEW_THRESHOLD` can be overridden in `.env`. Thresholds are provisional
+and require calibration against representative validation data. Inference uses
+CUDA when available, otherwise CPU; this migration does not change model logic.
 
-The runtime uses the segmentation mask to rectify the plate perspective before
-OCR. If a valid quadrilateral cannot be recovered, it falls back to the regular
-bounding-box crop. Training artifacts are written to
-`ml/experiments/yolo_plate_segmentation/yolo11n_plate_seg_v1/`.
+## Camera and Arduino trigger
 
-Camera-domain adaptation starts from the validated v1 checkpoint and keeps
-capture bursts within a single split:
+The workspace opens on the **Camera** tab. Choose **Start camera** and grant
+browser permission, then use **Capture & analyze** manually or **Arm sensor** for
+vehicle triggers. **Stop camera** and switching to **Upload image** both release
+the camera and disarm the sensor. The latest plate and evidence appear alongside
+the viewer on wider screens, or immediately below it on a phone.
 
-```powershell
-.\.venv\Scripts\python.exe ml\training\build_camera_adaptation_dataset.py
-.\.venv_yolo\Scripts\python.exe ml\training\train_camera_adapted_segmenter.py
-.\.venv_yolo\Scripts\python.exe ml\training\compare_plate_segmenters.py
-.\.venv\Scripts\python.exe ml\training\evaluate_camera_anpr.py
-```
+For saved images, choose **Upload image**, select a file, and choose **Analyze
+plate**. The selected upload remains available when switching source tabs.
+Camera access needs localhost or HTTPS. Recognition processes captured still
+frames; the live preview does not continuously run ANPR.
 
-Only promote v2 after it improves the held-out camera set without regressing
-the legacy test set. The runtime packager uses the validated
-`yolo11n_plate_seg_v2_camera/weights/best.pt` checkpoint.
-
-The OCR recognizer can be adapted to oblique parking-camera views with a
-balanced mix of original and deterministic perspective-augmented crops:
-
-```powershell
-.\.venv\Scripts\python.exe ml\training\build_perspective_ocr_dataset.py
-.\.venv\Scripts\python.exe ml\training\paddleocr_runner.py TEMPORARY\PaddleOCR\tools\train.py -c ml\experiments\paddleocr_plate_recognizer\plate_recognizer_perspective_v3.yml
-.\.venv\Scripts\python.exe ml\training\evaluate_plate_recognizers.py
-```
-
-Validation and test images remain unmodified. The runtime packager uses the
-exported `inference_perspective_v3` recognizer.
-
-## Run the Local Web Application
-
-Package the validated models once, then start FastAPI from the repository root:
-
-```powershell
-.\.venv\Scripts\python.exe infrastructure\scripts\package_anpr_models.py
-.\.venv\Scripts\python.exe -m uvicorn apps.api.app.main:app --host 127.0.0.1 --port 8000
-```
-
-Open `http://127.0.0.1:8000`. Use **Choose image** for phone captures or
-**Use camera** for a local webcam. Webcam frames are sent directly to the ANPR
-API and are not written to disk. Browser camera access works on localhost; a
-remote deployment should use HTTPS. The webcam flow simulates camera framing,
-while a real IP camera will later require an RTSP/HTTP snapshot adapter.
-
-### Arduino Nano vehicle trigger
-
-The Arduino Nano firmware is stored at
-`firmware/arduino/vehicle_sensor/vehicle_sensor.ino`. A classic Nano uses an
-Arduino sketch (`.ino`), while Python runs on the FastAPI host as the USB-serial
-bridge.
-
-HC-SR04 wiring:
+Firmware: `firmware/arduino/vehicle_sensor/vehicle_sensor.ino` for Arduino Nano
+and HC-SR04. Upload using Arduino IDE with the matching board/bootloader.
 
 ```text
 HC-SR04 VCC  -> Nano 5V
 HC-SR04 GND  -> Nano GND
 HC-SR04 TRIG -> Nano D9
 HC-SR04 ECHO -> Nano D10
-Nano USB     -> Backend computer
+Nano USB    -> Backend computer
 ```
 
-Upload the sketch with Arduino IDE using **Arduino Nano**, the matching
-processor/bootloader, and the Nano's COM port. Then configure `.env`:
+Set `ARDUINO_PORT=COM3` on Windows or the actual `/dev/cu.*`/`/dev/tty*` serial
+port on macOS/Linux, with `ARDUINO_BAUDRATE=115200`. Restart the API after changes.
+Stable presence within 35 cm emits one detection; moving beyond 50 cm rearms
+firmware. The browser polls every 500 ms and captures each new event while armed.
+Events received during recognition are consumed rather than queued. A backend
+counter decrease establishes a new baseline. This counter protocol cannot detect
+a restart if its counter overtakes the previous value between polls.
 
-```dotenv
-APP_ENV=development
-ARDUINO_PORT=COM3
-ARDUINO_BAUDRATE=115200
+**Simulate vehicle** exercises the browser flow without hardware and requires
+`APP_ENV=development`. Keep the API bound to loopback; this prototype has no user
+authentication and is not a deployment-ready access-control service.
+
+## Research and notebooks
+
+Add notebook dependencies to the same runtime environment when needed:
+
+```sh
+uv sync --locked --group notebooks
+uv run --group notebooks python -m ipykernel install --user --name smart-parking-system --display-name "Python 3.12 - Smart Parking"
 ```
 
-Use Windows Device Manager or Arduino IDE to find the actual COM port. Restart
-FastAPI after changing `.env`. In the web application, open **Use camera**,
-click **Start camera** once to grant browser permission, and click **Arm
-sensor**. A stable object within 35 cm emits one `vehicle_detected` event and
-automatically captures a frame. The sensor rearms only after the object moves
-beyond 50 cm, preventing repeated captures of the same vehicle. **Simulate
-vehicle** tests the complete browser flow without connected hardware and is
-available only in development mode.
+Select that kernel in VS Code/Jupyter. Notebooks 01–06 cover the baseline,
+detector training, OCR comparison, labeling, recognizer fine-tuning, and end-to-end
+evaluation. Notebook 07 uses the isolated YOLO environment. Notebook 08 labels
+camera polygons without modifying source images.
 
-## Windows Setup
+Download the Indonesian plate dataset only when needed:
 
-Open PowerShell and run:
+```sh
+uv run --group notebooks python -c "from pathlib import Path; import kagglehub; target=Path('data/raw/indonesian-plate-number'); target.mkdir(parents=True, exist_ok=True); print(kagglehub.dataset_download('imamdigmi/indonesian-plate-number', output_dir=str(target)))"
+```
+
+YOLO training remains isolated in `.venv_yolo` to avoid changing the runtime
+PaddleOCR environment. On Windows PowerShell:
 
 ```powershell
-git clone https://github.com/andifirman/smart-parking-system.git
-cd smart-parking-system
-
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m ipykernel install --user --name smart-parking-system --display-name "Python (.venv) - Smart Parking System"
+uv venv --python 3.12 .venv_yolo
+uv pip install --python .venv_yolo/Scripts/python.exe ultralytics PyYAML
+uv pip install --python .venv_yolo/Scripts/python.exe "torch==2.14.1+cu126" "torchvision==0.29.1+cu126" --index-url https://download.pytorch.org/whl/cu126
+.venv_yolo/Scripts/python.exe ml/training/train_parking_plate_detector.py
 ```
 
-If PowerShell blocks virtual-environment activation, allow scripts only for the
-current terminal session, then activate it again:
+The CUDA pins above preserve the existing Windows training instructions; verify
+their availability and driver compatibility for your machine. On macOS/Linux,
+use `.venv_yolo/bin/python` and install a platform-compatible Torch build instead.
+These GPU-specific dependencies are deliberately outside the runtime lockfile.
+The parking dataset is expected at `TEMPORARY/Test V2/`; the baseline detector is
+expected under `ml/experiments/yolo_license_plate_detector/yolo11n_plate_v1/`.
+
+Subsequent segmentation and camera-adaptation workflow:
 
 ```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
+.venv_yolo/Scripts/python.exe ml/training/build_plate_segmentation_dataset.py
+.venv_yolo/Scripts/python.exe ml/training/train_plate_segmentation.py
+uv run python ml/training/build_camera_adaptation_dataset.py
+.venv_yolo/Scripts/python.exe ml/training/train_camera_adapted_segmenter.py
+.venv_yolo/Scripts/python.exe ml/training/compare_plate_segmenters.py
+uv run python ml/training/evaluate_camera_anpr.py
 ```
 
-Verify the environment:
+OCR perspective augmentation and comparison:
 
-```powershell
-python -c "import cv2, easyocr, torch, ultralytics; print('Environment OK'); print('CUDA:', torch.cuda.is_available())"
+```sh
+uv run python ml/training/build_perspective_ocr_dataset.py
+uv run python ml/training/paddleocr_runner.py TEMPORARY/PaddleOCR/tools/train.py -c ml/experiments/paddleocr_plate_recognizer/plate_recognizer_perspective_v3.yml
+uv run python ml/training/evaluate_plate_recognizers.py
 ```
 
-## macOS Setup
+The script defaults still expect previously generated datasets/configurations and
+checkpoints. They do not recreate missing training history automatically. Camera
+split grouping keeps capture bursts together; held-out data must remain separate
+from model tuning. Evaluate accuracy on multiple vehicles and conditions: the
+current camera-ANPR evaluation script has one fixed plate as its ground truth.
 
-Open Terminal and run:
+## What verification establishes
 
-```bash
-git clone https://github.com/andifirman/smart-parking-system.git
-cd smart-parking-system
+See [the product requirements](docs/product/PRD.md) for implemented workflows and
+future capabilities, and [the verification record](docs/engineering/VERIFICATION.md)
+for completed migration checks and remaining limits. Automated tests can prove mocked flows, validation, geometry,
+and resource cleanup. Real accuracy, camera calibration, serial reliability, GPU
+training, and physical barrier safety require separate evidence and hardware.
 
-python3 -m venv .venv
-source .venv/bin/activate
-
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python -m ipykernel install --user --name smart-parking-system --display-name "Python (.venv) - Smart Parking System"
-```
-
-Verify the environment:
-
-```bash
-python -c "import cv2, easyocr, torch, ultralytics; print('Environment OK'); print('MPS:', torch.backends.mps.is_available() if hasattr(torch.backends, 'mps') else False)"
-```
-
-The notebooks currently fall back to CPU when CUDA is unavailable. This works
-on both Intel and Apple Silicon Macs, although training speed depends heavily on
-the machine.
-
-## Download the Dataset
-
-Activate the virtual environment and run this command from the repository root.
-It works in both PowerShell and macOS Terminal:
-
-```bash
-python -c "from pathlib import Path; import kagglehub; target=Path('data/raw/indonesian-plate-number'); target.mkdir(parents=True, exist_ok=True); print(kagglehub.dataset_download('imamdigmi/indonesian-plate-number', output_dir=str(target)))"
-```
-
-The expected dataset location is:
-
-```text
-data/raw/indonesian-plate-number/
-`-- plate_number_recognition_datasets_v1/
-    |-- annotations/
-    |   |-- train/
-    |   `-- test/
-    `-- images/
-        |-- train/
-        `-- test/
-```
-
-The dataset is intentionally ignored by Git.
-
-## Download the YOLO11n Base Model
-
-Run this cross-platform command from the repository root:
-
-```bash
-python -c "from pathlib import Path; from ultralytics import YOLO; YOLO('yolo11n.pt'); target=Path('ml/weights'); target.mkdir(parents=True, exist_ok=True); Path('yolo11n.pt').replace(target/'yolo11n.pt'); print(target/'yolo11n.pt')"
-```
-
-Confirm that this file exists:
-
-```text
-ml/weights/yolo11n.pt
-```
-
-Model weights and generated training runs are intentionally ignored by Git.
-
-## Run the Notebooks in VS Code
-
-1. Open the cloned repository in VS Code.
-2. Open `ml/notebooks/01_license_plate_detection_and_ocr_baseline.ipynb`.
-3. Select the kernel **Python (.venv) - Smart Parking System**.
-4. Run the cells from top to bottom.
-5. Open `ml/notebooks/02_yolo_license_plate_detector_training.ipynb` using the
-   same kernel.
-6. Run its cells from top to bottom.
-
-EasyOCR downloads its language-model weights on the first run. This happens
-only once for the local user profile.
-
-## Train and Test the YOLO Detector
-
-On a fresh clone, open the configuration cell in the second notebook and set:
-
-```python
-RUN_TRAINING = True
-RUN_EXPORT = False
-```
-
-For a short pipeline check, begin with:
-
-```python
-EPOCHS = 5
-BATCH_SIZE = 4
-```
-
-After the full flow succeeds, use the baseline training configuration:
-
-```python
-EPOCHS = 50
-BATCH_SIZE = 8
-```
-
-The best checkpoint is generated at:
-
-```text
-ml/experiments/yolo_license_plate_detector/
-`-- yolo11n_plate_v1/
-    `-- weights/
-        |-- best.pt
-        `-- last.pt
-```
-
-After `best.pt` exists, change the configuration back to:
-
-```python
-RUN_TRAINING = False
-```
-
-Run the remaining cells to:
-
-- calculate validation and test mAP;
-- inspect held-out predictions;
-- detect and crop plates from full images;
-- read each crop with OCR;
-- upload a custom vehicle image for end-to-end testing; and
-- optionally export the trained detector to ONNX.
-
-## Generated Files and Git
-
-The following files stay local and must not be committed:
-
-- `.venv/`
-- `.env`
-- downloaded datasets under `data/`
-- generated YOLO datasets under `data/processed/`
-- model weights under `ml/weights/`
-- training runs under `ml/experiments/`
-- temporary research datasets under `TEMPORARY/`
-
-Only source code, documentation, configuration, empty-directory placeholders,
-and notebooks without execution output should be committed.
-
-## Development Status
-
-## Run the Local ANPR Web App
-
-Package the locally trained detector and recognizer once:
-
-```powershell
-python infrastructure/scripts/package_anpr_models.py
-```
-
-The runtime artifacts are copied to `ml/weights/anpr/`. This directory is
-ignored by Git and must be distributed through approved model storage for
-other machines.
-
-Start the local web application from the repository root:
-
-```powershell
-python -m uvicorn apps.api.app.main:app --host 127.0.0.1 --port 8000
-```
-
-Open `http://127.0.0.1:8000`. The upload is decoded and processed in memory;
-the application does not save the raw image. The API loads YOLO and PaddleOCR
-once, then reuses both model instances for subsequent requests.
-
-Runtime paths and thresholds can be changed through the variables documented
-in `.env.example`. The current `ACCEPT` threshold is provisional and must be
-calibrated against validation data before controlling a physical barrier.
-
-Current phase: **Phase 1 - image and webcam-based license-plate detection using
-YOLO, followed by OCR recognition**.
-
-Next priorities are improving plate-text recognition, collecting images from the
-planned IP Camera position, and moving validated notebook logic into reusable
-production modules under `apps/vision/`.
+Datasets, captures, model weights, training outputs, environments, and secrets stay
+out of Git. Commit source, configuration, lockfiles, generated API types, and
+notebooks without execution output.

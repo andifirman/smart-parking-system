@@ -1,0 +1,37 @@
+import type { AnprResult, SensorStatus } from "@/lib/api";
+
+export const sensorStatus: SensorStatus = {
+  enabled: false,
+  connected: false,
+  port: null,
+  event_id: 0,
+  last_event: "disabled",
+  distance_cm: null,
+  last_seen_at: null,
+  last_error: null,
+};
+export const imageBase64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jfukAAAAASUVORK5CYII=";
+export const anprResult: AnprResult = {
+  detections: [
+    {
+      index: 1,
+      plate_text: "B1497LK",
+      status: "ACCEPT",
+      detection_confidence: 0.95,
+      ocr_confidence: 0.96,
+      ocr_latency_ms: 12.5,
+      ocr_variant: "original",
+      geometry_method: "bounding_box",
+      ocr_candidates: [],
+      bounding_box: [1, 2, 30, 20],
+      crop_image_base64: imageBase64,
+    },
+  ],
+  detection_count: 1,
+  processing_ms: 25,
+  image_width: 100,
+  image_height: 100,
+  annotated_image_base64: imageBase64,
+  devices: { detector: "cpu", recognizer: "cpu" },
+};

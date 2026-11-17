@@ -1,0 +1,483 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-17T09:38:24.504308+00:00",
+  "title": "Design System: Smart Parking",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Worksheet Canvas",
+        "canonical": "#f3f3f0",
+        "tonalRamp": [
+          "oklch(15.00% 0.00398 106.47)",
+          "oklch(26.43% 0.00398 106.47)",
+          "oklch(37.86% 0.00398 106.47)",
+          "oklch(49.29% 0.00398 106.47)",
+          "oklch(60.71% 0.00398 106.47)",
+          "oklch(72.14% 0.00398 106.47)",
+          "oklch(83.57% 0.00398 106.47)",
+          "oklch(95.00% 0.00398 106.47)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Reading Ink",
+        "canonical": "#20272b",
+        "tonalRamp": [
+          "oklch(15.00% 0.01246 232.96)",
+          "oklch(26.43% 0.01246 232.96)",
+          "oklch(37.86% 0.01246 232.96)",
+          "oklch(49.29% 0.01246 232.96)",
+          "oklch(60.71% 0.01246 232.96)",
+          "oklch(72.14% 0.01246 232.96)",
+          "oklch(83.57% 0.01246 232.96)",
+          "oklch(95.00% 0.01246 232.96)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Working White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.00% 0.00000 0.00)",
+          "oklch(26.43% 0.00000 0.00)",
+          "oklch(37.86% 0.00000 0.00)",
+          "oklch(49.29% 0.00000 0.00)",
+          "oklch(60.71% 0.00000 0.00)",
+          "oklch(72.14% 0.00000 0.00)",
+          "oklch(83.57% 0.00000 0.00)",
+          "oklch(95.00% 0.00000 0.00)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Console Ink",
+        "canonical": "#20272b",
+        "tonalRamp": [
+          "oklch(15.00% 0.01246 232.96)",
+          "oklch(26.43% 0.01246 232.96)",
+          "oklch(37.86% 0.01246 232.96)",
+          "oklch(49.29% 0.01246 232.96)",
+          "oklch(60.71% 0.01246 232.96)",
+          "oklch(72.14% 0.01246 232.96)",
+          "oklch(83.57% 0.01246 232.96)",
+          "oklch(95.00% 0.01246 232.96)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "primary",
+        "displayName": "Action White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15.00% 0.00000 0.00)",
+          "oklch(26.43% 0.00000 0.00)",
+          "oklch(37.86% 0.00000 0.00)",
+          "oklch(49.29% 0.00000 0.00)",
+          "oklch(60.71% 0.00000 0.00)",
+          "oklch(72.14% 0.00000 0.00)",
+          "oklch(83.57% 0.00000 0.00)",
+          "oklch(95.00% 0.00000 0.00)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Utility Gray",
+        "canonical": "#e9eceb",
+        "tonalRamp": [
+          "oklch(15.00% 0.00347 174.48)",
+          "oklch(26.43% 0.00347 174.48)",
+          "oklch(37.86% 0.00347 174.48)",
+          "oklch(49.29% 0.00347 174.48)",
+          "oklch(60.71% 0.00347 174.48)",
+          "oklch(72.14% 0.00347 174.48)",
+          "oklch(83.57% 0.00347 174.48)",
+          "oklch(95.00% 0.00347 174.48)"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Secondary Slate",
+        "canonical": "#58636a",
+        "tonalRamp": [
+          "oklch(15.00% 0.01762 235.69)",
+          "oklch(26.43% 0.01762 235.69)",
+          "oklch(37.86% 0.01762 235.69)",
+          "oklch(49.29% 0.01762 235.69)",
+          "oklch(60.71% 0.01762 235.69)",
+          "oklch(72.14% 0.01762 235.69)",
+          "oklch(83.57% 0.01762 235.69)",
+          "oklch(95.00% 0.01762 235.69)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Ruled Gray",
+        "canonical": "#d6dbdb",
+        "tonalRamp": [
+          "oklch(15.00% 0.00543 197.06)",
+          "oklch(26.43% 0.00543 197.06)",
+          "oklch(37.86% 0.00543 197.06)",
+          "oklch(49.29% 0.00543 197.06)",
+          "oklch(60.71% 0.00543 197.06)",
+          "oklch(72.14% 0.00543 197.06)",
+          "oklch(83.57% 0.00543 197.06)",
+          "oklch(95.00% 0.00543 197.06)"
+        ]
+      },
+      "ring": {
+        "role": "neutral",
+        "displayName": "Focus Slate",
+        "canonical": "#465e6c",
+        "tonalRamp": [
+          "oklch(15.00% 0.03674 234.17)",
+          "oklch(26.43% 0.03674 234.17)",
+          "oklch(37.86% 0.03674 234.17)",
+          "oklch(49.29% 0.03674 234.17)",
+          "oklch(60.71% 0.03674 234.17)",
+          "oklch(72.14% 0.03674 234.17)",
+          "oklch(83.57% 0.03674 234.17)",
+          "oklch(95.00% 0.03674 234.17)"
+        ]
+      },
+      "destructive": {
+        "role": "neutral",
+        "displayName": "Failure Red",
+        "canonical": "#ac2922",
+        "tonalRamp": [
+          "oklch(15.00% 0.16866 28.24)",
+          "oklch(26.43% 0.16866 28.24)",
+          "oklch(37.86% 0.16866 28.24)",
+          "oklch(49.29% 0.16866 28.24)",
+          "oklch(60.71% 0.16866 28.24)",
+          "oklch(72.14% 0.16866 28.24)",
+          "oklch(83.57% 0.16866 28.24)",
+          "oklch(95.00% 0.16866 28.24)"
+        ]
+      },
+      "destructive-soft": {
+        "role": "neutral",
+        "displayName": "Failure Tint",
+        "canonical": "#fff0ee",
+        "tonalRamp": [
+          "oklch(15.00% 0.01650 26.65)",
+          "oklch(26.43% 0.01650 26.65)",
+          "oklch(37.86% 0.01650 26.65)",
+          "oklch(49.29% 0.01650 26.65)",
+          "oklch(60.71% 0.01650 26.65)",
+          "oklch(72.14% 0.01650 26.65)",
+          "oklch(83.57% 0.01650 26.65)",
+          "oklch(95.00% 0.01650 26.65)"
+        ]
+      },
+      "success": {
+        "role": "neutral",
+        "displayName": "Ready Green",
+        "canonical": "#226544",
+        "tonalRamp": [
+          "oklch(15.00% 0.08686 158.39)",
+          "oklch(26.43% 0.08686 158.39)",
+          "oklch(37.86% 0.08686 158.39)",
+          "oklch(49.29% 0.08686 158.39)",
+          "oklch(60.71% 0.08686 158.39)",
+          "oklch(72.14% 0.08686 158.39)",
+          "oklch(83.57% 0.08686 158.39)",
+          "oklch(95.00% 0.08686 158.39)"
+        ]
+      },
+      "success-soft": {
+        "role": "neutral",
+        "displayName": "Ready Tint",
+        "canonical": "#e8f3eb",
+        "tonalRamp": [
+          "oklch(15.00% 0.01574 154.47)",
+          "oklch(26.43% 0.01574 154.47)",
+          "oklch(37.86% 0.01574 154.47)",
+          "oklch(49.29% 0.01574 154.47)",
+          "oklch(60.71% 0.01574 154.47)",
+          "oklch(72.14% 0.01574 154.47)",
+          "oklch(83.57% 0.01574 154.47)",
+          "oklch(95.00% 0.01574 154.47)"
+        ]
+      },
+      "warning": {
+        "role": "neutral",
+        "displayName": "Review Amber",
+        "canonical": "#825b0b",
+        "tonalRamp": [
+          "oklch(15.00% 0.10021 78.33)",
+          "oklch(26.43% 0.10021 78.33)",
+          "oklch(37.86% 0.10021 78.33)",
+          "oklch(49.29% 0.10021 78.33)",
+          "oklch(60.71% 0.10021 78.33)",
+          "oklch(72.14% 0.10021 78.33)",
+          "oklch(83.57% 0.10021 78.33)",
+          "oklch(95.00% 0.10021 78.33)"
+        ]
+      },
+      "warning-soft": {
+        "role": "neutral",
+        "displayName": "Review Tint",
+        "canonical": "#fff3d8",
+        "tonalRamp": [
+          "oklch(15.00% 0.03760 86.89)",
+          "oklch(26.43% 0.03760 86.89)",
+          "oklch(37.86% 0.03760 86.89)",
+          "oklch(49.29% 0.03760 86.89)",
+          "oklch(60.71% 0.03760 86.89)",
+          "oklch(72.14% 0.03760 86.89)",
+          "oklch(83.57% 0.03760 86.89)",
+          "oklch(95.00% 0.03760 86.89)"
+        ]
+      },
+      "camera-background": {
+        "role": "neutral",
+        "displayName": "Video Well",
+        "canonical": "#171d21",
+        "tonalRamp": [
+          "oklch(15.00% 0.01183 237.25)",
+          "oklch(26.43% 0.01183 237.25)",
+          "oklch(37.86% 0.01183 237.25)",
+          "oklch(49.29% 0.01183 237.25)",
+          "oklch(60.71% 0.01183 237.25)",
+          "oklch(72.14% 0.01183 237.25)",
+          "oklch(83.57% 0.01183 237.25)",
+          "oklch(95.00% 0.01183 237.25)"
+        ]
+      },
+      "camera-foreground": {
+        "role": "neutral",
+        "displayName": "Video White",
+        "canonical": "#edf1f3",
+        "tonalRamp": [
+          "oklch(15.00% 0.00506 228.82)",
+          "oklch(26.43% 0.00506 228.82)",
+          "oklch(37.86% 0.00506 228.82)",
+          "oklch(49.29% 0.00506 228.82)",
+          "oklch(60.71% 0.00506 228.82)",
+          "oklch(72.14% 0.00506 228.82)",
+          "oklch(83.57% 0.00506 228.82)",
+          "oklch(95.00% 0.00506 228.82)"
+        ]
+      },
+      "camera-muted": {
+        "role": "neutral",
+        "displayName": "Video Slate",
+        "canonical": "#aebac2",
+        "tonalRamp": [
+          "oklch(15.00% 0.01755 236.76)",
+          "oklch(26.43% 0.01755 236.76)",
+          "oklch(37.86% 0.01755 236.76)",
+          "oklch(49.29% 0.01755 236.76)",
+          "oklch(60.71% 0.01755 236.76)",
+          "oklch(72.14% 0.01755 236.76)",
+          "oklch(83.57% 0.01755 236.76)",
+          "oklch(95.00% 0.01755 236.76)"
+        ]
+      },
+      "camera-live": {
+        "role": "neutral",
+        "displayName": "Live Green",
+        "canonical": "#83d49c",
+        "tonalRamp": [
+          "oklch(15.00% 0.11288 153.07)",
+          "oklch(26.43% 0.11288 153.07)",
+          "oklch(37.86% 0.11288 153.07)",
+          "oklch(49.29% 0.11288 153.07)",
+          "oklch(60.71% 0.11288 153.07)",
+          "oklch(72.14% 0.11288 153.07)",
+          "oklch(83.57% 0.11288 153.07)",
+          "oklch(95.00% 0.11288 153.07)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "Compact inspection heading; 16px on phones."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Compact source and result content."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Medium-weight operation labels."
+      },
+      "status": {
+        "displayName": "Status",
+        "purpose": "Written recognition badge states."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Quiet metadata and footnotes."
+      },
+      "plate": {
+        "displayName": "Plate",
+        "purpose": "Prominent returned plate string; 32px on phones."
+      },
+      "measurement": {
+        "displayName": "Measurement",
+        "purpose": "Returned latency, distance, and camera dimensions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "control-focus",
+        "value": "0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent)",
+        "purpose": "Keyboard feedback only; inspection surfaces remain flat."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-transition",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Existing library state transitions; removed for reduced-motion preference."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "Disable animations, transitions, and smooth scrolling under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "rail-medium-max",
+        "value": "1100px"
+      },
+      {
+        "name": "rail-narrow-max",
+        "value": "760px"
+      },
+      {
+        "name": "stack-max",
+        "value": "599px"
+      },
+      {
+        "name": "input-text-md-min",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Capture & analyze styling from the local button primitive.",
+      "html": "<button class=\"ds-button-primary\" type=\"button\">Capture & analyze</button>",
+      "css": ".ds-button-primary{font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;height:40px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius,.375rem);background:var(--primary,#20272b);color:var(--primary-foreground,#fff);cursor:pointer;transition:background .15s,transform .15s;} .ds-button-primary:hover{background:color-mix(in oklab,var(--primary,#20272b) 80%,transparent);} .ds-button-primary:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);} .ds-button-primary:active{transform:translateY(1px);} .ds-button-primary:disabled{opacity:.5;pointer-events:none;} @media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none;}}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Start camera styling from the local button primitive.",
+      "html": "<button class=\"ds-button-outline\" type=\"button\">Start camera</button>",
+      "css": ".ds-button-outline{font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;height:40px;padding:0 12px;border:1px solid var(--border,#d6dbdb);border-radius:var(--radius,.375rem);background:var(--background,#f3f3f0);color:var(--foreground,#20272b);cursor:pointer;transition:background .15s,transform .15s;} .ds-button-outline:hover{background:var(--muted,#e9eceb);} .ds-button-outline:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);} .ds-button-outline:active{transform:translateY(1px);} .ds-button-outline:disabled{opacity:.5;pointer-events:none;} @media(prefers-reduced-motion:reduce){.ds-button-outline{transition:none;}}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary action styling from the local button primitive.",
+      "html": "<button class=\"ds-button-secondary\" type=\"button\">Secondary action</button>",
+      "css": ".ds-button-secondary{font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;height:40px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius,.375rem);background:var(--muted,#e9eceb);color:var(--foreground,#20272b);cursor:pointer;transition:background .15s,transform .15s;} .ds-button-secondary:hover{background:color-mix(in oklch,var(--muted,#e9eceb),var(--foreground,#20272b) 5%);} .ds-button-secondary:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);} .ds-button-secondary:active{transform:translateY(1px);} .ds-button-secondary:disabled{opacity:.5;pointer-events:none;} @media(prefers-reduced-motion:reduce){.ds-button-secondary{transition:none;}}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Simulate vehicle styling from the local button primitive.",
+      "html": "<button class=\"ds-button-ghost\" type=\"button\">Simulate vehicle</button>",
+      "css": ".ds-button-ghost{font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;height:40px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius,.375rem);background:transparent;color:var(--foreground,#20272b);cursor:pointer;transition:background .15s,transform .15s;} .ds-button-ghost:hover{background:var(--muted,#e9eceb);} .ds-button-ghost:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);} .ds-button-ghost:active{transform:translateY(1px);} .ds-button-ghost:disabled{opacity:.5;pointer-events:none;} @media(prefers-reduced-motion:reduce){.ds-button-ghost{transition:none;}}"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Destructive action styling from the local button primitive.",
+      "html": "<button class=\"ds-button-destructive\" type=\"button\">Destructive action</button>",
+      "css": ".ds-button-destructive{font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;height:40px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius,.375rem);background:color-mix(in oklab,var(--destructive,#ac2922) 10%,transparent);color:var(--destructive,#ac2922);cursor:pointer;transition:background .15s,transform .15s;} .ds-button-destructive:hover{background:color-mix(in oklab,var(--destructive,#ac2922) 20%,transparent);} .ds-button-destructive:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);} .ds-button-destructive:active{transform:translateY(1px);} .ds-button-destructive:disabled{opacity:.5;pointer-events:none;} @media(prefers-reduced-motion:reduce){.ds-button-destructive{transition:none;}}"
+    },
+    {
+      "name": "Link Button",
+      "kind": "button",
+      "refersTo": "button-link",
+      "description": "Link action styling from the local button primitive.",
+      "html": "<button class=\"ds-button-link\" type=\"button\">Link action</button>",
+      "css": ".ds-button-link{font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;height:40px;padding:0 12px;border:1px solid transparent;border-radius:var(--radius,.375rem);background:transparent;color:var(--primary,#20272b);cursor:pointer;transition:background .15s,transform .15s;} .ds-button-link:hover{text-decoration:underline;text-underline-offset:4px;} .ds-button-link:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);} .ds-button-link:active{transform:translateY(1px);} .ds-button-link:disabled{opacity:.5;pointer-events:none;} @media(prefers-reduced-motion:reduce){.ds-button-link{transition:none;}}"
+    },
+    {
+      "name": "Upload File Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Native file selection with a persistent label and accepted-format helper.",
+      "html": "<label class=\"ds-file-label\" for=\"ds-file\">Vehicle image</label><input class=\"ds-file-input\" id=\"ds-file\" type=\"file\" accept=\"image/jpeg,image/png,image/webp,image/bmp\" aria-describedby=\"ds-file-help\"><p class=\"ds-file-help\" id=\"ds-file-help\">JPEG, PNG, WEBP or BMP · 12 MB maximum</p>",
+      "css": ".ds-file-label{display:block;margin-bottom:6px;font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;color:var(--foreground,#20272b);}.ds-file-input{width:100%;height:32px;border:1px solid var(--border,#d6dbdb);border-radius:var(--radius,.375rem);padding:4px 10px;background:transparent;color:var(--foreground,#20272b);font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:16px;transition:border-color .15s;}.ds-file-input::file-selector-button{height:24px;border:0;background:transparent;color:var(--foreground,#20272b);font:500 14px var(--font-sans,\"Public Sans Variable\",sans-serif);}.ds-file-input:hover{border-color:var(--muted-foreground,#58636a);}.ds-file-input:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);}.ds-file-input:disabled{opacity:.5;pointer-events:none;}.ds-file-help{margin:6px 0 0;font:12px var(--font-sans,\"Public Sans Variable\",sans-serif);color:var(--muted-foreground,#58636a);}@media(min-width:768px){.ds-file-input{font-size:14px;}}@media(prefers-reduced-motion:reduce){.ds-file-input{transition:none;}}"
+    },
+    {
+      "name": "Source Line Tabs",
+      "kind": "nav",
+      "refersTo": "source-tabs",
+      "description": "Camera first, upload second; static source-tab styling preview.",
+      "html": "<div class=\"ds-source-tabs\"><button class=\"ds-source-tab ds-source-selected\" type=\"button\" aria-pressed=\"true\">Camera</button><button class=\"ds-source-tab\" type=\"button\" aria-pressed=\"false\">Upload image</button></div>",
+      "css": ".ds-source-tabs{display:inline-flex;align-items:center;gap:4px;height:32px;padding:3px;}.ds-source-tab{position:relative;height:25px;padding:2px 6px;border:1px solid transparent;border-radius:4px;background:transparent;color:color-mix(in oklab,var(--foreground,#20272b) 60%,transparent);font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);font-size:14px;font-weight:500;line-height:20px;cursor:pointer;transition:color .15s;}.ds-source-tab:hover,.ds-source-selected{color:var(--foreground,#20272b);}.ds-source-selected::after{content:\"\";position:absolute;left:0;right:0;bottom:-5px;height:2px;background:var(--foreground,#20272b);}.ds-source-tab:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);}.ds-source-tab:active{color:var(--foreground,#20272b);}@media(prefers-reduced-motion:reduce){.ds-source-tab{transition:none;}}"
+    },
+    {
+      "name": "Recognition Status Labels",
+      "kind": "chip",
+      "refersTo": "badge-accept",
+      "description": "Informational ACCEPT, REVIEW, and REJECT states; never authorization controls.",
+      "html": "<div class=\"ds-status-row\"><span class=\"ds-status ds-accept\">ACCEPT</span><span class=\"ds-status ds-review\">REVIEW</span><span class=\"ds-status ds-reject\">REJECT</span></div>",
+      "css": ".ds-status-row{display:flex;flex-wrap:wrap;gap:8px;}.ds-status{display:inline-flex;align-items:center;height:20px;padding:2px 8px;border:1px solid;border-radius:3px;font:500 12px/16px var(--font-sans,\"Public Sans Variable\",sans-serif);white-space:nowrap;}.ds-accept{background:var(--success-soft,#e8f3eb);color:var(--success,#226544);border-color:color-mix(in oklab,var(--success,#226544) 20%,transparent);}.ds-review{background:var(--warning-soft,#fff3d8);color:var(--warning,#825b0b);border-color:color-mix(in oklab,var(--warning,#825b0b) 20%,transparent);}.ds-reject{background:var(--destructive-soft,#fff0ee);color:var(--destructive,#ac2922);border-color:color-mix(in oklab,var(--destructive,#ac2922) 20%,transparent);}"
+    },
+    {
+      "name": "Ruled Recognition Surface",
+      "kind": "card",
+      "refersTo": "inspection-console",
+      "description": "Flat latest-answer composition with status and plate before evidence; illustrative preview only.",
+      "html": "<section class=\"ds-result\"><header class=\"ds-result-heading\">Latest recognition <span>Preview only</span></header><article class=\"ds-record\"><span class=\"ds-record-status\">REVIEW</span><h3 class=\"ds-plate\">EXAMPLE</h3><div class=\"ds-crop\">Plate crop</div><details class=\"ds-details\"><summary>Recognition details</summary><p>Returned model data appears here.</p></details></article><figure class=\"ds-evidence\"><div class=\"ds-evidence-box\">Captured frame</div><figcaption>Illustrative layout; no vehicle evidence</figcaption></figure><p class=\"ds-note\">ACCEPT passes the plate-format and confidence checks. It does not authorize vehicle entry.</p></section>",
+      "css": ".ds-result{max-width:320px;border:1px solid var(--border,#d6dbdb);background:var(--card,#fff);color:var(--foreground,#20272b);font-family:var(--font-sans,\"Public Sans Variable\",sans-serif);}.ds-result-heading{display:flex;justify-content:space-between;gap:12px;padding:16px;border-bottom:1px solid var(--border,#d6dbdb);font-size:13px;font-weight:600;}.ds-result-heading span{font-size:11px;font-weight:400;color:var(--muted-foreground,#58636a);}.ds-record{padding:20px 16px;border-bottom:1px solid var(--border,#d6dbdb);}.ds-record-status{display:inline-flex;align-items:center;height:20px;padding:2px 8px;border:1px solid color-mix(in oklab,var(--warning,#825b0b) 20%,transparent);border-radius:3px;background:var(--warning-soft,#fff3d8);color:var(--warning,#825b0b);font-size:12px;font-weight:500;}.ds-plate{margin:16px 0 14px;font:600 32px/1.3 var(--font-mono,\"JetBrains Mono Variable\",monospace);letter-spacing:-.025em;overflow-wrap:anywhere;}.ds-crop{padding:16px;background:var(--muted,#e9eceb);font-size:12px;text-align:center;}.ds-details{margin-top:16px;padding-top:12px;border-top:1px solid var(--border,#d6dbdb);font-size:12px;}.ds-details summary{color:var(--muted-foreground,#58636a);cursor:pointer;}.ds-details summary:hover{color:var(--foreground,#20272b);}.ds-details summary:focus-visible{outline:2px solid var(--ring,#465e6c);outline-offset:3px;box-shadow:0 0 0 3px color-mix(in oklab,var(--ring,#465e6c) 50%,transparent);}.ds-evidence{margin:0;padding:16px 16px 0;}.ds-evidence-box{display:grid;place-items:center;aspect-ratio:16/10;background:#171d21;color:#edf1f3;font-size:12px;}.ds-evidence figcaption{margin-top:6px;font-size:11px;color:var(--muted-foreground,#58636a);}.ds-note{margin:16px 0 0;padding:14px 16px;border-top:1px solid var(--border,#d6dbdb);font-size:11px;line-height:1.65;color:var(--muted-foreground,#58636a);}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Inspection Worksheet",
+    "overview": "Smart Parking is a camera-first inspection worksheet: one live viewer, an attached action strip, and a ruled latest-recognition column. Neutral surfaces, ink controls, and compact status labels put the next capture and its answer ahead of dashboard decoration.\n\nThis code-led direction replaces the rejected sage palette and stack of rounded cards. Public Sans and JetBrains Mono remain; evidence, clear controls, and direct English copy provide the identity. No image composition was commissioned: the user chose to build and judge the direction in the application.",
+    "keyCharacteristics": [
+      "Camera and sensor operation first; image upload is secondary.",
+      "One flat console with attached controls and ruled information.",
+      "Plate status and text precede captured evidence.",
+      "Readable live-video labels, visible focus, and compact responsive layouts."
+    ],
+    "rules": [
+      {
+        "name": "The Status in Words Rule",
+        "body": "Color reinforces a written state. ACCEPT describes plate-format and confidence checks, never authorization to enter.",
+        "section": "colors"
+      },
+      {
+        "name": "The Answer First Rule",
+        "body": "Within each recognition record, show status and plate text before image evidence; retain this order on phones.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Console Rule",
+        "body": "Use ruled boundaries and tonal contrast for the inspection surface; do not separate every function into a floating card.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do reuse the semantic CSS tokens and local components.",
+      "Do keep the camera, next capture action, and latest answer visible in the available space.",
+      "Do contain evidence without distorting its aspect ratio and keep status and plate text before the captured frame.",
+      "Do give live labels an opaque backing and pair semantic colors with written status.",
+      "Do preserve keyboard focus, native file selection, explicit error states, and reduced-motion behavior."
+    ],
+    "donts": [
+      "Don't restore the rejected sage dashboard or nested stacks of rounded cards.",
+      "Don't turn ACCEPT into vehicle-entry authorization or invent operational metrics.",
+      "Don't add navigation, analytics, or capabilities the product does not implement.",
+      "Don't mistake synthetic camera fixtures or mocked results for real recognition or hardware evidence."
+    ]
+  }
+}

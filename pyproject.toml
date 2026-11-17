@@ -1,0 +1,29 @@
+[project]
+name = "smart-parking-system"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "parking-vision",
+  "pyserial>=3.5,<4",
+  "python-dotenv>=1,<2",
+  "python-multipart>=0.0.20,<1",
+  "uvicorn[standard]>=0.34,<1",
+]
+
+[tool.uv.workspace]
+members = ["packages/vision"]
+
+[tool.uv.sources]
+parking-vision = { workspace = true }
+
+[dependency-groups]
+dev = ["httpx>=0.28,<1", "pytest>=8,<10", "ruff>=0.11,<1"]
+notebooks = ["easyocr", "ipywidgets", "ipympl", "ipykernel", "kagglehub", "PyYAML"]
+
+[tool.ruff]
+target-version = "py312"
+include = ["apps/api/**/*.py", "packages/vision/**/*.py", "tests/**/*.py", "infrastructure/scripts/export_openapi.py"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
