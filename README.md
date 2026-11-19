@@ -3,8 +3,9 @@
 A local license-plate inspection application with image uploads, webcam captures,
 YOLO detection/segmentation, PaddleOCR recognition, and an optional Arduino
 vehicle-presence trigger. `ACCEPT` is a recognition result, not permission to enter.
-Vehicle authorization, parking records, authentication, RTSP, and barrier control
-are future work.
+Email/password access is invitation only, with admin and operator roles stored in
+PostgreSQL. Vehicle authorization, parking records, RTSP, and barrier control are
+future work.
 
 ## Monorepo
 
@@ -26,6 +27,7 @@ infrastructure/scripts/ Model packaging and OpenAPI export
 Frontend: TanStack Router and Query, Tailwind CSS v4, official shadcn components
 with Radix primitives. npm workspaces and Turborepo coordinate application tasks;
 uv manages the root Python environment and editable vision workspace member.
+SQLAlchemy, Psycopg, and Alembic manage account persistence and migrations.
 
 ## Setup (Windows, macOS, Linux)
 
@@ -54,6 +56,69 @@ Linux targets; an Intel Mac needs a supported Linux runtime for recognition.
 Copy `.env.example` to `.env` and configure any model-path or sensor overrides.
 Leave `ARDUINO_PORT` empty when no Arduino is attached. Never commit `.env`.
 
+## Database and first administrator
+
+Configure `DATABASE_URL` for PostgreSQL and `APP_ORIGIN` for the exact browser
+origin, without a trailing slash. Use `http://127.0.0.1:5173` for development or
+`http://127.0.0.1:8000` for the built application. Use that hostname consistently;
+`localhost` and `127.0.0.1` are different origins. The API validates settings and
+checks the account tables at startup; schema export and frontend builds need no
+database connection.
+
+Use an existing PostgreSQL instance, or start the optional local database after
+setting `POSTGRES_PASSWORD` in `.env` and the matching password in `DATABASE_URL`:
+
+```sh
+docker compose --env-file .env -f infrastructure/docker/compose.yml up -d
+uv run alembic upgrade head
+uv run python -m apps.api.app.manage create-admin
+```
+
+The administrator command prompts for email, display name, and password. It only
+works before any accounts exist. Passwords are prompted without echo and are
+never command-line arguments. There are no default credentials or public signup.
+The optional database binds only to loopback and keeps data in a Docker volume.
+Do not remove the volume to upgrade the application.
+
+After signing in, open **Users** to create an invitation, select its role, and
+copy the one-time link. Share it privately with the named recipient. It expires
+after 72 hours; only possession of the link is checked, with no email delivery or
+mailbox-verification service. Replacing an invitation invalidates its earlier
+link. The recipient sets their display name and password, then signs in.
+
+Admins can change roles, deactivate/reactivate accounts, revoke invitations, and
+create one-hour password-reset links. Disabled accounts cannot sign in or reset
+passwords. The last active admin cannot be disabled or demoted. Account deletion
+and email changes are unavailable. Account actions preserve recognition semantics:
+`ACCEPT` still never authorizes vehicle entry.
+
+Users can change their own password from **Account** in the sidebar. On smaller
+screens, open **Menu** to reach Inspection, Account, Sign out, and admin-only Users. Password
+changes and completed resets revoke every session for the account. Deactivation
+and role changes also revoke sessions immediately. If the only admin loses their
+password, a trusted server operator can recover an existing active account:
+
+```sh
+uv run python -m apps.api.app.manage reset-password
+```
+
+Session cookies are HttpOnly and SameSite=Lax, with a 12-hour absolute lifetime.
+Production requires `APP_ENV=production`, an HTTPS `APP_ORIGIN`, and HTTPS at the
+browser (normally through a reverse proxy); cookies then use Secure. Keep the API
+on loopback behind that proxy. Configure Uvicorn's trusted proxy addresses for
+your actual proxy so IP throttling uses the correct client address; do not trust
+arbitrary forwarded headers. Login attempts are throttled in PostgreSQL after
+five failures per normalized email or twenty per client IP in 15 minutes.
+Authenticated mutations require the session's CSRF token and the configured
+Origin. Detailed health and inspection endpoints require sign-in; the public
+liveness endpoint is `/health/live`. Interactive API docs are disabled in
+production. There is no authentication bypass flag.
+
+Apply migrations explicitly before starting upgraded code. Back up PostgreSQL
+before upgrades. This first migration only creates account tables. Downgrading it
+drops those tables and their account data; use a backup to restore account data
+when rolling back. Model files, images, and recognition algorithms are unaffected.
+
 ## Develop and run
 
 ```sh
@@ -64,7 +129,8 @@ Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Turborepo starts Vite and
 FastAPI; Vite proxies `/api` and `/health` to the API at port 8000. Requests use
 relative URLs, so there is no frontend API secret or cross-origin configuration.
 
-For the built, single-address application:
+For the built, single-address application, first set
+`APP_ORIGIN=http://127.0.0.1:8000` in `.env`:
 
 ```sh
 npm run build
@@ -73,7 +139,8 @@ npm start
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). FastAPI serves the build
 and assets. Build before starting or restart the API after the first build.
-API endpoints still work without a frontend build; `/` then returns a helpful 503.
+API endpoints remain available without a frontend build and still enforce access
+checks; browser routes then return a helpful 503. Unknown API routes remain 404.
 
 | Root command | Purpose |
 | --- | --- |
@@ -94,8 +161,29 @@ npm exec --workspace @parking/web -- playwright install chromium
 ```
 
 Browser tests use fake camera input and mocked API results; they do not require
-model weights or attached hardware. The API tests also use fake recognition.
+model weights or attached hardware. The API tests also use fake recognition and a real PostgreSQL database.
 The original image geometry tests exercise OpenCV in the real Python environment.
+
+### PostgreSQL integration tests
+
+Set `TEST_DATABASE_URL` to a dedicated PostgreSQL database before running root
+checks. Tests create and drop a random schema and run the real Alembic migration
+inside it; the database role needs permission to create schemas. The test URL is
+never inferred from the application's `DATABASE_URL`.
+
+```sh
+TEST_DATABASE_URL=postgresql+psycopg://parking:password@127.0.0.1:5432/parking_test npm test
+```
+
+In PowerShell, set `$env:TEST_DATABASE_URL` before `npm test`. Without this
+variable, database-dependent API tests are explicitly skipped; geometry, dataset,
+sensor, and frontend unit tests still run. Browser tests mock authentication and
+recognition and require no database. `npm run api:types:check` also needs no
+running database. To inspect schema drift against the configured database:
+
+```sh
+uv run alembic check
+```
 
 ## Models and recognition
 
@@ -166,8 +254,8 @@ counter decrease establishes a new baseline. This counter protocol cannot detect
 a restart if its counter overtakes the previous value between polls.
 
 **Simulate vehicle** exercises the browser flow without hardware and requires
-`APP_ENV=development`. Keep the API bound to loopback; this prototype has no user
-authentication and is not a deployment-ready access-control service.
+`APP_ENV=development` plus a signed-in account. Application authentication does
+not implement vehicle authorization or make barrier operation safe.
 
 ## Research and notebooks
 

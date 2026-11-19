@@ -6,21 +6,77 @@ export type Health =
   | components["schemas"]["HealthReady"]
   | components["schemas"]["HealthDegraded"];
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+export type User = components["schemas"]["UserPublic"];
+export type AuthSession = components["schemas"]["SessionPublic"];
+export type Invitation = components["schemas"]["InvitationPublic"];
+export type SharedLink = components["schemas"]["LinkPublic"];
+export type InvitationPreview = components["schemas"]["InvitationPreview"];
+export type ResetPreview = components["schemas"]["ResetPreview"];
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+let csrfToken: string | null = null;
+let sessionRequests = new AbortController();
+let generation = 0;
+
+export function setApiSession(token: string | null) {
+  if (token === csrfToken) return;
+  sessionRequests.abort();
+  sessionRequests = new AbortController();
+  generation += 1;
+  csrfToken = token;
+}
+
+export async function request<T>(
+  url: string,
+  options: RequestInit = {},
+  authenticated = true,
+): Promise<T> {
+  const requestGeneration = generation;
+  const headers = new Headers(options.headers);
+  if (csrfToken && options.method && options.method !== "GET")
+    headers.set("X-CSRF-Token", csrfToken);
   let response: Response;
   try {
-    response = await fetch(url, options);
-  } catch {
+    response = await fetch(url, {
+      ...options,
+      headers,
+      credentials: "same-origin",
+      signal: authenticated
+        ? AbortSignal.any([
+            sessionRequests.signal,
+            ...(options.signal ? [options.signal] : []),
+          ])
+        : options.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError")
+      throw error;
     throw new Error(
       "Cannot reach the service. Check that the API is running and try again.",
     );
   }
   const data = await response.json().catch(() => null);
+  if (
+    (authenticated && requestGeneration !== generation) ||
+    options.signal?.aborted
+  )
+    throw new DOMException("Session changed", "AbortError");
   if (!response.ok) {
-    throw new Error(
+    if (authenticated && response.status === 401)
+      window.dispatchEvent(new Event("parking:session-lost"));
+    throw new ApiError(
       typeof data?.detail === "string"
         ? data.detail
         : `Request failed (${response.status}). Please try again.`,
+      response.status,
     );
   }
   if (!data)
@@ -28,6 +84,23 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       "The service returned an unreadable response. Please try again.",
     );
   return data as T;
+}
+
+export function jsonRequest<T>(
+  url: string,
+  body: unknown,
+  method = "POST",
+  authenticated = true,
+) {
+  return request<T>(
+    url,
+    {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    authenticated,
+  );
 }
 
 export const healthOptions = {

@@ -9,12 +9,21 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from dotenv import load_dotenv
 
+from apps.api.app.core.config import get_settings
+from apps.api.app.core.security import current_identity
+from apps.api.app.db.session import engine_for
+from apps.api.app.models.auth import User
+from apps.api.app.routers.auth import router as auth_router
+from apps.api.app.schemas.auth import Liveness
 from apps.api.app.services.sensor_service import SensorService
 from apps.api.app.schemas.responses import AnprResult, HealthDegraded, HealthReady, SensorStatus
 
@@ -38,6 +47,9 @@ def get_sensor_service() -> SensorService:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings = get_settings()
+    with Session(engine_for(settings.database_url)) as db:
+        db.execute(select(User.id).limit(0))
     sensor = get_sensor_service()
     sensor.start()
     try:
@@ -46,7 +58,34 @@ async def lifespan(_app: FastAPI):
         sensor.stop()
 
 
-app = FastAPI(title="Smart Parking System", version="0.1.0", lifespan=lifespan)
+production = os.getenv("APP_ENV", "development") != "development"
+app = FastAPI(title="Smart Parking System", version="0.1.0", lifespan=lifespan,
+              docs_url=None if production else "/docs", redoc_url=None if production else "/redoc",
+              openapi_url=None if production else "/openapi.json")
+app.include_router(auth_router)
+
+
+@app.middleware("http")
+async def request_security(request: Request, call_next):
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if request.headers.get("origin") != get_settings().origin:
+            return JSONResponse({"detail": "Request origin is not allowed."}, status_code=403)
+    response = await call_next(request)
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith(("/api/", "/health")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_unavailable(_request: Request, _exc: SQLAlchemyError):
+    return JSONResponse({"detail": "Account service is unavailable. Please try again."}, status_code=503)
+
+
+@app.get("/health/live", response_model=Liveness)
+def liveness():
+    return {"status": "ok"}
 if (WEB_ROOT / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=WEB_ROOT / "assets"), name="assets")
 
@@ -86,13 +125,18 @@ def get_anpr_service() -> "AnprService":
 
 
 @app.get("/", include_in_schema=False)
+@app.get("/login", include_in_schema=False)
+@app.get("/invite", include_in_schema=False)
+@app.get("/reset-password", include_in_schema=False)
+@app.get("/account", include_in_schema=False)
+@app.get("/users", include_in_schema=False)
 def index() -> FileResponse:
     if not (WEB_ROOT / "index.html").is_file():
         raise HTTPException(status_code=503, detail="Frontend not built. Run npm run build, or use npm run dev.")
     return FileResponse(WEB_ROOT / "index.html")
 
 
-@app.get("/health", response_model=HealthReady | HealthDegraded)
+@app.get("/health", response_model=HealthReady | HealthDegraded, dependencies=[Depends(current_identity)])
 def health() -> dict[str, object]:
     try:
         service = get_anpr_service()
@@ -106,7 +150,7 @@ def health() -> dict[str, object]:
         return {"status": "degraded", "models_loaded": False, "detail": str(exc)}
 
 
-@app.post("/api/anpr", response_model=AnprResult)
+@app.post("/api/anpr", response_model=AnprResult, dependencies=[Depends(current_identity)])
 async def analyze_plate(image: UploadFile = File(...)) -> dict[str, object]:
     if image.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=415, detail="Upload a JPEG, PNG, WEBP, or BMP image.")
@@ -126,12 +170,12 @@ async def analyze_plate(image: UploadFile = File(...)) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.get("/api/sensor/status", response_model=SensorStatus)
+@app.get("/api/sensor/status", response_model=SensorStatus, dependencies=[Depends(current_identity)])
 def sensor_status() -> dict[str, object]:
     return get_sensor_service().status()
 
 
-@app.post("/api/sensor/simulate", response_model=SensorStatus)
+@app.post("/api/sensor/simulate", response_model=SensorStatus, dependencies=[Depends(current_identity)])
 def simulate_sensor() -> dict[str, object]:
     if os.getenv("APP_ENV", "development") != "development":
         raise HTTPException(status_code=404, detail="Not found")

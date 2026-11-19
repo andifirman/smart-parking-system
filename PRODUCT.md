@@ -24,8 +24,10 @@ for interface development, but required for real recognition and sensor checks.
 
 Image uploads, browser webcam frames, sensor-triggered still captures, recognition
 confidence and annotated evidence. Preserve the recognition pipeline and serial
-calibration. ACCEPT does not authorize entry. No authentication, database, parking
-sessions, IP-camera ingestion, or barrier control is implemented.
+calibration. ACCEPT does not authorize entry. Email/password authentication and
+invitation-only admin/operator accounts use PostgreSQL. Admins share one-time
+invitation and password-reset links manually. No parking sessions, IP-camera
+ingestion, or barrier control is implemented.
 
 ## Primary Workflow
 
@@ -33,6 +35,8 @@ Camera and sensor operation leads the interface. Image upload is the secondary
 source. Keep the camera and capture action immediately visible, with the latest
 plate and evidence beside the viewer when space allows. The user rejected the
 previous stack of rounded dashboard cards and repetitive explanatory copy.
+A left sidebar provides Inspection, admin-only Users, Account, and Sign out on
+desktop. Below 1024px, a Menu button opens the same navigation in a drawer.
 
 ## Brand Commitments
 

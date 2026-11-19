@@ -75,5 +75,72 @@ mounted while hidden so browser selection survives returning to the upload tab.
   overtakes the old value between polls. Add server identity if that protocol grows.
 - The isolated YOLO/CUDA training instructions were retained; their GPU pins and
   driver compatibility were not validated on this Mac.
-- No authentication, database, parking-session, IP-camera, or barrier-control
-  behavior was added or claimed. This remains a local recognition prototype.
+- The original migration did not include authentication. Invitation-only accounts
+  and PostgreSQL were added subsequently, as recorded below. Parking sessions,
+  IP-camera ingestion, and barrier control remain unimplemented.
+
+
+## Invitation-only accounts — November 19, 2026
+
+Added PostgreSQL-backed admin/operator accounts, Argon2 passwords, opaque cookie
+sessions, one-time invitations and password resets, account activation and role
+changes, CSRF/origin enforcement, and persistent login throttling. The initial
+admin and server-side recovery commands are interactive; no default application
+credentials are created. Inspection APIs and detailed health now require a
+session. `/health/live` is public.
+
+| Check | Result |
+| --- | --- |
+| Python tests | 56 passed, including all prior 33 and 23 authentication cases; real PostgreSQL with an isolated random schema |
+| Frontend unit tests | 19 passed, including request cancellation, cross-account cache clearing, delayed camera encoding, and preserving public previews during session checks |
+| Browser tests | 51 passed across 1440×1000, 638×830, and 390×844; mocked API and synthetic camera input |
+| Build, lint, typecheck | Passed from the repository root; user-management code is loaded separately |
+| OpenAPI drift check and uv lock check | Passed; schema export does not connect to PostgreSQL or initialize models |
+| Migrations | Upgrade, metadata drift check, downgrade, and re-upgrade passed in an isolated test schema |
+| Docker PostgreSQL | 56 Python tests passed against cached PostgreSQL 17.7 Alpine; Compose health check, initial migration, schema drift check, and migration-state persistence after restart passed |
+| Built application / `npm start` | Real browser sign-in, admin invitation creation, sign-out, acceptance, operator sign-in, role restriction, and account navigation passed with real FastAPI and PostgreSQL |
+| Development / `npm run dev` | Same real browser account flow passed through Vite's API proxy |
+| Production settings | Secure-cookie behavior tested; production configuration disables OpenAPI and interactive API docs and rejects non-HTTPS origins |
+| Layout and keyboard | Inspected login, invitation, and admin screenshots; phone records keep identities beside their controls; keyboard sign-in and existing inspection navigation passed |
+
+The live smoke check caught and fixed a session-check race that could remove an
+active public invitation-preview query. Unit and browser regression tests cover
+the delayed response order. Temporary browser accounts were created only in a
+dedicated verification database and removed with that database after checking.
+No real installation admin, passwords, or environment file were created.
+
+API tests require an explicitly supplied `TEST_DATABASE_URL`; without it, database
+integration cases are skipped. Tests create their own schema and never infer
+the application database URL. Initial checks used the installed PostgreSQL
+service while Docker was unavailable. After Docker started, the Compose service
+was verified with the cached `postgres:17.7-alpine` image, a temporary project and
+volume, and an isolated loopback port. All 56 Python tests passed against that
+container, and the migration revision survived a container restart. Temporary
+containers, networks, and volumes were removed after verification. The configured
+`postgres:17` image could not be downloaded because Docker could not resolve
+`registry-1.docker.io`; its exact image variant remains unverified.
+
+The built-app smoke used a deliberately missing detector path to avoid loading
+recognition runtimes. This work does not revalidate model accuracy or physical
+camera/Arduino operation. A deployed HTTPS reverse proxy and real TLS session
+were not tested. Deployments must configure the actual HTTPS origin and trusted
+proxy addresses.
+
+
+## Sidebar navigation — November 19, 2026
+
+Replaced header account links with a shared left navigation containing Inspection,
+admin-only Users, Account, and Sign out. The 208px sidebar stays visible at desktop
+widths (1024px and above). Smaller windows use a Menu button and a Radix-backed
+shadcn Sheet drawer. Public authentication/link pages keep their standalone header.
+
+- Build, lint, TypeScript checks, and all 19 frontend unit tests passed.
+- All 57 browser cases passed across desktop, app-pane, and phone sizes. New checks
+  cover active destinations, keyboard drawer operation, Escape/focus restoration,
+  navigation closing the drawer, and resizing to desktop releasing the modal.
+- Existing browser checks still cover upload results, camera cleanup on navigation
+  and session loss, sensor arming/restarts, and prevention of overlapping analysis.
+- Desktop and mobile navigation screenshots were inspected using mocked account,
+  health, and recognition data. Camera checks use synthetic browser input.
+- Backend behavior and physical hardware were not revalidated for this navigation
+  change; prior database and API verification remains recorded above.

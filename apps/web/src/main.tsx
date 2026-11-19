@@ -8,22 +8,79 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
+import { AuthProvider } from "@/components/auth-provider";
+import { ProtectedPage } from "@/components/protected-page";
+import { AccountPage, InvitationPage, LoginPage } from "@/pages/auth";
 import { InspectionPage } from "@/pages/inspection";
 import "@fontsource-variable/public-sans";
 import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 
+// eslint-disable-next-line react-refresh/only-export-components -- Route binding belongs to this entry point.
+const UsersPage = React.lazy(() =>
+  import("@/pages/users").then((module) => ({ default: module.UsersPage })),
+);
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false } },
 });
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
+const rootRoute = createRootRoute({
+  component: () => (
+    <AuthProvider>
+      <Outlet />
+    </AuthProvider>
+  ),
+});
 const inspectionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: InspectionPage,
+  component: () => (
+    <ProtectedPage>
+      <InspectionPage />
+    </ProtectedPage>
+  ),
 });
 const router = createRouter({
-  routeTree: rootRoute.addChildren([inspectionRoute]),
+  routeTree: rootRoute.addChildren([
+    inspectionRoute,
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/login",
+      component: LoginPage,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/invite",
+      component: InvitationPage,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/reset-password",
+      component: () => <InvitationPage reset />,
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/account",
+      component: () => (
+        <ProtectedPage>
+          <AccountPage />
+        </ProtectedPage>
+      ),
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/users",
+      component: () => (
+        <ProtectedPage admin>
+          <React.Suspense
+            fallback={<p role="status">Loading user management…</p>}
+          >
+            <UsersPage />
+          </React.Suspense>
+        </ProtectedPage>
+      ),
+    }),
+  ]),
 });
 
 declare module "@tanstack/react-router" {

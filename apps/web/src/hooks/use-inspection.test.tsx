@@ -151,3 +151,18 @@ it("does not reuse an older in-flight poll when arming", async () => {
   rerender({ id: 10 });
   expect(capture).toHaveBeenCalledTimes(1);
 });
+
+it("does not send a camera frame encoded after leaving the authenticated page", async () => {
+  const { result, unmount } = renderHook(useInspection, { wrapper: wrapper() });
+  let encode!: (file: File) => void;
+  let pending!: Promise<void>;
+  act(() => {
+    pending = result.current.analyze(() => new Promise<File>((resolve) => { encode = resolve; }), "Camera");
+  });
+  unmount();
+  await act(async () => {
+    encode(new File(["image"], "capture.jpg"));
+    await pending;
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});

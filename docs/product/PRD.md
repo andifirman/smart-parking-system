@@ -1,6 +1,6 @@
 # Product Requirements — Smart Parking System
 
-Version 2.0 · November 17, 2026 · Local recognition prototype
+Version 2.1 · November 19, 2026 · Invitation-only inspection workspace
 
 ## Purpose and users
 
@@ -17,7 +17,9 @@ confidence threshold, not that a vehicle is permitted to enter.
 | Area | Implemented behavior |
 | --- | --- |
 | Web | React and TypeScript inspection workspace with TanStack Router and Query, Tailwind v4, and shadcn |
-| API | FastAPI image analysis, health, sensor status, and development-only simulation |
+| API | Authenticated FastAPI image analysis, detailed health, sensor status, development-only simulation; public liveness |
+| Accounts | PostgreSQL accounts, opaque cookie sessions, Argon2 passwords, CSRF/origin checks, persistent throttling |
+| Administration | Admin/operator roles, manual one-time invitations and reset links, activation and role changes, last-admin protection |
 | Vision | Reusable `parking_vision` package: YOLO detection/segmentation, perspective correction, preprocessing variants, PaddleOCR, recognition ranking |
 | Camera | Browser webcam preview, manual frame capture, track cleanup, permission/error feedback |
 | Vehicle trigger | Arduino Nano + HC-SR04 firmware, USB serial reader, armed-browser capture |
@@ -50,6 +52,12 @@ research configuration; it is not consumed by the web application's camera flow.
 8. Provide keyboard access, visible focus, responsive layouts, and clear loading,
    empty, disconnected, permission-denied, and error states.
 
+9. Require invitation-only accounts for inspection and API access. Only admins
+   manage accounts and invitation/reset links. Revoke sessions on security-relevant
+   account changes and preserve at least one active admin.
+10. Release camera tracks, stop polling, and clear private evidence on session loss.
+    Raw session, invitation, and reset tokens are never stored in PostgreSQL.
+
 ## Acceptance and evidence
 
 - Existing recognition, geometry, dataset-helper, and sensor tests continue to pass.
@@ -60,6 +68,10 @@ research configuration; it is not consumed by the web application's camera flow.
 - Mocked browser tests cover uploads, evidence, webcam capture, keyboard operation,
   and desktop/mobile layouts. FastAPI serves the production build at `/`.
 - Type generation checks detect differences between OpenAPI and frontend types.
+- PostgreSQL integration tests cover sessions, CSRF/origin enforcement, throttling,
+  invitations/resets, revocation, and concurrent account transitions.
+- Browser tests cover sign-in, account management, role restrictions, token-link
+  handling, and camera cleanup after account navigation or session expiry.
 
 These checks do not establish real recognition accuracy, camera calibration,
 end-to-end hardware reliability, or suitability for automatic barrier operation.
@@ -67,8 +79,8 @@ No model-quality or latency results are claimed without representative data.
 
 ## Deferred capabilities
 
-Vehicle registration and authorization, authentication, durable parking sessions,
-database storage, IP-camera/RTSP ingestion, barrier commands and safety interlocks,
+Vehicle registration and authorization, durable parking sessions, storage of
+recognition history, IP-camera/RTSP ingestion, barrier commands and safety interlocks,
 and production deployment remain future work. The barrier-controller sketch is
 still a placeholder. Never label them implemented based on repository scaffolding.
 

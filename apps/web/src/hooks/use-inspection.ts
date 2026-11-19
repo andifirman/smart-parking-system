@@ -5,6 +5,13 @@ import type { SensorStatus } from "@/lib/api";
 
 export function useInspection() {
   const busy = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState("");
@@ -15,24 +22,26 @@ export function useInspection() {
   const analyze = useCallback(
     async (input: File | (() => Promise<File>), label: string) => {
       // Reserve before camera encoding so two triggers cannot submit the same frame.
-      if (busy.current) return;
+      if (!mounted.current || busy.current) return;
       busy.current = true;
       setPending(true);
       setError(null);
       setSource(label);
       try {
         const file = typeof input === "function" ? await input() : input;
+        if (!mounted.current) return;
         setInputFile(file);
         await mutateAsync(file);
       } catch (cause) {
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Analysis failed. Please try again.",
-        );
+        if (mounted.current)
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Analysis failed. Please try again.",
+          );
       } finally {
         busy.current = false;
-        setPending(false);
+        if (mounted.current) setPending(false);
       }
     },
     [mutateAsync],

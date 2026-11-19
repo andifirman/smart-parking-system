@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppHeader } from "@/components/app-header";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -6,7 +7,6 @@ import {
   CircleCheck,
   ImageUp,
   LoaderCircle,
-  ParkingSquare,
   Radio,
   ScanLine,
   VideoOff,
@@ -230,14 +230,7 @@ export function InspectionPage() {
 
   return (
     <div className="inspection-app">
-      <a href="#inspection" className="skip-link">
-        Skip to inspection
-      </a>
-      <header className="app-bar">
-        <div className="app-identity">
-          <ParkingSquare className="size-6" aria-hidden="true" />
-          <span>Smart Parking</span>
-        </div>
+      <AppHeader title="Inspection">
         <div className="model-status" role="status">
           {health.isPending ? (
             <>
@@ -262,8 +255,8 @@ export function InspectionPage() {
             </>
           )}
         </div>
-      </header>
-      <main id="inspection" className="inspection-main">
+      </AppHeader>
+      <main id="inspection" tabIndex={-1} className="inspection-main">
         {(health.isError || health.data?.models_loaded === false) && (
           <Alert className="service-alert">
             <Activity aria-hidden="true" />

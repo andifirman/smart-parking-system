@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from apps.api.app import main
 from apps.api.app.services.sensor_service import SensorService
+from conftest import sign_in
 
 
 RESULT = {
@@ -37,12 +38,13 @@ class FakeRecognition:
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, database):
     sensor = SensorService(port=None)
     monkeypatch.setattr(main, "get_sensor_service", lambda: sensor)
     monkeypatch.setattr(main, "get_anpr_service", FakeRecognition)
     monkeypatch.setenv("APP_ENV", "development")
-    with TestClient(main.app) as connection:
+    with TestClient(main.app, headers={"Origin": "http://testserver"}) as connection:
+        sign_in(connection)
         yield connection
 
 
@@ -89,6 +91,8 @@ def test_simulation_only_works_in_development(client, monkeypatch):
     assert client.get("/api/sensor/status").json()["event_id"] == 0
     assert client.post("/api/sensor/simulate").json()["event_id"] == 1
     monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("APP_ORIGIN", "https://testserver")
+    client.headers["Origin"] = "https://testserver"
     assert client.post("/api/sensor/simulate").status_code == 404
     assert client.get("/api/sensor/status").json()["event_id"] == 1
 
@@ -119,7 +123,7 @@ def test_model_initialization_is_serialized(monkeypatch):
     assert all(service is instance for service in services)
 
 
-def test_sensor_remains_responsive_during_inference(monkeypatch):
+def test_sensor_remains_responsive_during_inference(monkeypatch, database):
     started, release = Event(), Event()
 
     class SlowRecognition(FakeRecognition):
@@ -132,7 +136,9 @@ def test_sensor_remains_responsive_during_inference(monkeypatch):
     monkeypatch.setattr(main, "get_sensor_service", lambda: SensorService(port=None))
 
     async def scenario():
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://test") as connection:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=main.app), base_url="http://testserver", headers={"Origin": "http://testserver"}) as connection:
+            login = await connection.post("/api/auth/login", json={"email": "admin@example.com", "password": "correct horse battery staple"})
+            connection.headers["X-CSRF-Token"] = login.json()["csrf_token"]
             recognition = asyncio.create_task(connection.post("/api/anpr", files={"image": ("car.jpg", b"sample", "image/jpeg")}))
             try:
                 assert await asyncio.to_thread(started.wait, 3)
@@ -150,6 +156,8 @@ def test_production_build_is_served_when_available(client):
     built_index = Path(__file__).resolve().parents[1] / "apps/web/dist/index.html"
     if not built_index.is_file():
         pytest.skip("Run npm run build to exercise production frontend serving")
+    for path in ["/login", "/invite", "/reset-password", "/account", "/users"]:
+        assert client.get(path).status_code == 200
     response = client.get("/")
     assert response.status_code == 200
     assert '<div id="root"></div>' in response.text

@@ -3,11 +3,16 @@ name = "smart-parking-system"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "alembic>=1.15,<2",
+  "email-validator>=2,<3",
   "fastapi>=0.115,<1",
   "parking-vision",
+  "psycopg[binary]>=3.2,<4",
+  "pwdlib[argon2]>=0.2,<1",
   "pyserial>=3.5,<4",
   "python-dotenv>=1,<2",
   "python-multipart>=0.0.20,<1",
+  "sqlalchemy>=2.0,<3",
   "uvicorn[standard]>=0.34,<1",
 ]
 

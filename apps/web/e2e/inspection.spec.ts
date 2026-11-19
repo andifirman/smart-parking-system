@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { anprResult, imageBase64, sensorStatus } from "../src/test/fixtures";
+import { anprResult, imageBase64, sensorStatus, authSession } from "../src/test/fixtures";
 
 const image = {
   name: "vehicle.png",
@@ -10,6 +10,7 @@ const image = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/auth/session", (route) => route.fulfill({ json: authSession }));
   await page.route("**/health", (route) =>
     route.fulfill({
       json: {

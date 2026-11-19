@@ -1,4 +1,4 @@
-import type { AnprResult, SensorStatus } from "@/lib/api";
+import type { AnprResult, SensorStatus, AuthSession } from "@/lib/api";
 
 export const sensorStatus: SensorStatus = {
   enabled: false,
@@ -34,4 +34,10 @@ export const anprResult: AnprResult = {
   image_height: 100,
   annotated_image_base64: imageBase64,
   devices: { detector: "cpu", recognizer: "cpu" },
+};
+
+export const authSession: AuthSession = {
+  user: { id: "a9d36526-9e1e-432b-bcca-1a232d9d5c24", email: "admin@example.com", display_name: "Test Admin", role: "admin", active: true, created_at: "2026-11-19T00:00:00Z", updated_at: "2026-11-19T00:00:00Z" },
+  csrf_token: "mock-csrf-token",
+  expires_at: "2099-11-19T12:00:00Z",
 };
