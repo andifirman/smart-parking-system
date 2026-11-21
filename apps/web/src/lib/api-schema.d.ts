@@ -238,6 +238,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Rates */
+        get: operations["list_rates_api_pricing_get"];
+        put?: never;
+        /** Create Rate */
+        post: operations["create_rate_api_pricing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Default Rate */
+        get: operations["default_rate_api_pricing_default_get"];
+        /** Select Default */
+        put: operations["select_default_api_pricing_default_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/membership": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Membership Settings */
+        get: operations["membership_settings_api_pricing_membership_get"];
+        /** Update Membership Settings */
+        put: operations["update_membership_settings_api_pricing_membership_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/membership/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Membership Changes */
+        get: operations["membership_changes_api_pricing_membership_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/{rate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Rate */
+        put: operations["update_rate_api_pricing__rate_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pricing/{rate_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rate Changes */
+        get: operations["rate_changes_api_pricing__rate_id__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sensor/simulate": {
         parameters: {
             query?: never;
@@ -264,6 +369,59 @@ export interface paths {
         };
         /** Sensor Status */
         get: operations["sensor_status_api_sensor_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vehicles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Vehicles */
+        get: operations["list_vehicles_api_vehicles_get"];
+        put?: never;
+        /** Create Vehicle */
+        post: operations["create_vehicle_api_vehicles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vehicles/{vehicle_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Vehicle */
+        get: operations["get_vehicle_api_vehicles__vehicle_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Vehicle */
+        patch: operations["edit_vehicle_api_vehicles__vehicle_id__patch"];
+        trace?: never;
+    };
+    "/api/vehicles/{vehicle_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vehicle Changes */
+        get: operations["vehicle_changes_api_vehicles__vehicle_id__changes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -346,6 +504,18 @@ export interface components {
             current_password: string;
             /** Password */
             password: string;
+        };
+        /** DefaultRateInput */
+        DefaultRateInput: {
+            /** Expected Default Id */
+            expected_default_id: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Rate Id
+             * Format: uuid
+             */
+            rate_id: string;
         };
         /** Detection */
         Detection: {
@@ -512,6 +682,96 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** MembershipConfigurationChangePublic */
+        MembershipConfigurationChangePublic: {
+            /**
+             * Actor Id
+             * Format: uuid
+             */
+            actor_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /**
+             * Benefit Type
+             * @enum {string}
+             */
+            benefit_type: "free" | "fixed" | "percentage";
+            /** Benefit Value */
+            benefit_value?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fee Rupiah */
+            fee_rupiah: number;
+            /** Validity Days */
+            validity_days: number;
+            /** Version */
+            version: number;
+        };
+        /** MembershipConfigurationChanges */
+        MembershipConfigurationChanges: {
+            /** Items */
+            items: components["schemas"]["MembershipConfigurationChangePublic"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** MembershipConfigurationPublic */
+        MembershipConfigurationPublic: {
+            /**
+             * Benefit Type
+             * @enum {string}
+             */
+            benefit_type: "free" | "fixed" | "percentage";
+            /** Benefit Value */
+            benefit_value?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Fee Rupiah */
+            fee_rupiah: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Updated By
+             * Format: uuid
+             */
+            updated_by: string;
+            /** Validity Days */
+            validity_days: number;
+            /** Version */
+            version: number;
+        };
+        /** MembershipConfigurationUpdate */
+        MembershipConfigurationUpdate: {
+            /**
+             * Benefit Type
+             * @enum {string}
+             */
+            benefit_type: "free" | "fixed" | "percentage";
+            /** Benefit Value */
+            benefit_value?: number | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Fee Rupiah */
+            fee_rupiah: number;
+            /** Validity Days */
+            validity_days: number;
+        };
+        /** MembershipSettings */
+        MembershipSettings: {
+            configuration: components["schemas"]["MembershipConfigurationPublic"] | null;
+        };
         /** Message */
         Message: {
             /** Detail */
@@ -525,6 +785,150 @@ export interface components {
             text: string;
             /** Variant */
             variant: string;
+        };
+        /** ParkingRateChangePage */
+        ParkingRateChangePage: {
+            /** Items */
+            items: components["schemas"]["ParkingRateChangePublic"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** ParkingRateChangePublic */
+        ParkingRateChangePublic: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "created" | "updated" | "default_selected";
+            /**
+             * Actor Id
+             * Format: uuid
+             */
+            actor_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duration Unit */
+            duration_unit?: ("minutes" | "hours") | null;
+            /** Duration Value */
+            duration_value?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Previous Default Id */
+            previous_default_id: string | null;
+            /**
+             * Pricing Type
+             * @enum {string}
+             */
+            pricing_type: "flat" | "duration";
+            /**
+             * Rate Id
+             * Format: uuid
+             */
+            rate_id: string;
+            /** Version */
+            version: number;
+        };
+        /** ParkingRateInput */
+        ParkingRateInput: {
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /** Duration Unit */
+            duration_unit?: ("minutes" | "hours") | null;
+            /** Duration Value */
+            duration_value?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Pricing Type
+             * @enum {string}
+             */
+            pricing_type: "flat" | "duration";
+        };
+        /** ParkingRatePage */
+        ParkingRatePage: {
+            default_rate: components["schemas"]["ParkingRatePublic"] | null;
+            /** Items */
+            items: components["schemas"]["ParkingRatePublic"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** ParkingRatePublic */
+        ParkingRatePublic: {
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duration Unit */
+            duration_unit?: ("minutes" | "hours") | null;
+            /** Duration Value */
+            duration_value?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Default */
+            is_default: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Pricing Type
+             * @enum {string}
+             */
+            pricing_type: "flat" | "duration";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Updated By
+             * Format: uuid
+             */
+            updated_by: string;
+            /** Version */
+            version: number;
+        };
+        /** ParkingRateUpdate */
+        ParkingRateUpdate: {
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /** Duration Unit */
+            duration_unit?: ("minutes" | "hours") | null;
+            /** Duration Value */
+            duration_value?: number | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Name */
+            name: string;
+            /**
+             * Pricing Type
+             * @enum {string}
+             */
+            pricing_type: "flat" | "duration";
         };
         /** ResetPassword */
         ResetPassword: {
@@ -629,6 +1033,120 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VehicleChangePage */
+        VehicleChangePage: {
+            /** Items */
+            items: components["schemas"]["VehicleChangePublic"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** VehicleChangePublic */
+        VehicleChangePublic: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "registered" | "updated";
+            /**
+             * Actor Id
+             * Format: uuid
+             */
+            actor_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** New Customer Name */
+            new_customer_name: string | null;
+            /** New Plate */
+            new_plate: string;
+            /** Old Customer Name */
+            old_customer_name: string | null;
+            /** Old Plate */
+            old_plate: string | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+        };
+        /** VehicleInput */
+        VehicleInput: {
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Plate */
+            plate: string;
+        };
+        /** VehiclePage */
+        VehiclePage: {
+            /** Items */
+            items: components["schemas"]["VehiclePublic"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** VehiclePublic */
+        VehiclePublic: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /** Customer Name */
+            customer_name: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Plate */
+            plate: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Updated By
+             * Format: uuid
+             */
+            updated_by: string;
+            /** Version */
+            version: number;
+        };
+        /** VehicleUpdate */
+        VehicleUpdate: {
+            /** Customer Name */
+            customer_name?: string | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Plate */
+            plate?: string | null;
+            /** Reason */
+            reason?: string | null;
         };
     };
     responses: never;
@@ -1080,6 +1598,278 @@ export interface operations {
             };
         };
     };
+    list_rates_api_pricing_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkingRatePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_rate_api_pricing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParkingRateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkingRatePublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    default_rate_api_pricing_default_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkingRatePublic"];
+                };
+            };
+        };
+    };
+    select_default_api_pricing_default_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultRateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkingRatePublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    membership_settings_api_pricing_membership_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipSettings"];
+                };
+            };
+        };
+    };
+    update_membership_settings_api_pricing_membership_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembershipConfigurationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipConfigurationPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    membership_changes_api_pricing_membership_changes_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipConfigurationChanges"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_rate_api_pricing__rate_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParkingRateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkingRatePublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rate_changes_api_pricing__rate_id__changes_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                rate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParkingRateChangePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     simulate_sensor_api_sensor_simulate_post: {
         parameters: {
             query?: never;
@@ -1116,6 +1906,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SensorStatus"];
+                };
+            };
+        };
+    };
+    list_vehicles_api_vehicles_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehiclePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_vehicle_api_vehicles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VehicleInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehiclePublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vehicle_api_vehicles__vehicle_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vehicle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehiclePublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_vehicle_api_vehicles__vehicle_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vehicle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VehicleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehiclePublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vehicle_changes_api_vehicles__vehicle_id__changes_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                vehicle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleChangePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -228,7 +228,13 @@ The interface is compact and practical. Public Sans labels operations; JetBrains
 
 Authenticated pages sit beside a 208px sticky left sidebar at widths of 1024px
 and above. Below 1024px, a Menu button opens a 280px left drawer; the closed drawer
-uses no workspace width. Public sign-in and invitation/reset pages stay standalone.
+uses no workspace width. The page canvas retains its warm-neutral background.
+The body content sits on its own white surface with a restrained border and
+six-pixel corners, inset 24px from the workspace edges (12px on smaller screens).
+This surface follows the content height. Public sign-in and invitation/reset
+pages stay standalone, with their form content on a white bordered panel using
+the same six-pixel corners. Authentication panels have 28px padding on desktop
+and 24px on smaller screens.
 A compact white app bar within the workspace has a 60px minimum height, with 12px vertical and 28px horizontal padding. The main area is centered at a maximum width of 1600px and uses 24px top, 28px horizontal, and 16px bottom padding. The console is one square bordered grid: a shrinkable viewer/workspace beside a fixed result rail, with no gap between them.
 
 The result rail is 320px by default, 260px at widths of 1100px and below, and 220px at 760px and below. At 599px and below, the console stacks into one column: short camera stage and actions, then recognition. The side-by-side composition therefore remains at 600px and above, including the 638px app pane. At the 1100px breakpoint, main padding is 20px; phones use 16px vertical and 12px horizontal padding. The supported minimum page width is 320px.
@@ -269,7 +275,7 @@ Use the square bordered inspection console and ruled result records for this sur
 
 ### Navigation
 
-Camera is the default source, Upload image the secondary line tab. The selected source uses a thin ink underline rather than a filled segmented pill. Preserve Radix keyboard behavior and visible focus. Switching away from Camera stops the stream and disarms the sensor. Stop camera is an explicitly written control with the same accessible name as its visible label. The desktop sidebar holds identity, Inspection, admin-only Users, Account, and
+Camera is the default source, Upload image the secondary line tab. The selected source uses a thin ink underline rather than a filled segmented pill. Preserve Radix keyboard behavior and visible focus. Switching away from Camera stops the stream and disarms the sensor. Stop camera is an explicitly written control with the same accessible name as its visible label. The desktop sidebar holds identity, Inspection, Vehicles, admin-only Pricing and Users, Account, and
 Sign out. User identity and role sit above the account controls at the bottom.
 Active destinations use a written label, a muted rectangular background, and an
 ink left rule. The workspace header holds the page name and model status. Below
@@ -308,3 +314,20 @@ management uses ruled tables with compact status badges, an invitation form, and
 a one-time link field with copy feedback. Deactivation requires confirmation.
 Table rows reflow into ruled records on phones, keeping identity and controls together. Account navigation
 and session loss release camera tracks; private results do not survive sign-out.
+
+Vehicle records reuse the same ruled tables and white content surface. Page
+headings use the existing account-page size (26px), section headings use 16px,
+and plate cells use 13px mono text. Registration sits above search and records;
+edit and history open in right-side drawers. Rows reflow on phones. Closing a
+drawer returns keyboard focus to its row action.
+
+Pricing uses Parking and Membership line tabs within the same white panel.
+Parking retains its ruled sections: the current default, an
+inline create/edit form, saved rules, and an optional history section. Keep the
+selected default explicit in words. Rate names wrap on narrow screens; numeric
+values use tabular figures. No capacity metrics or decorative charts are added.
+
+The Membership tab presents one shared fee, fixed-day validity and parking
+benefit in the same two-column form pattern, stacking fields on phones. Retain
+explicit unconfigured/loading/error states, a current-settings summary, and
+version history with actors. No package cards or per-vehicle benefit controls.

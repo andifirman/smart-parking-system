@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import {
+  CarFront,
+  Banknote,
   LogOut,
   ParkingSquare,
   ScanLine,
@@ -35,6 +37,26 @@ export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
           <ScanLine aria-hidden="true" />
           Inspection
         </Link>
+        <Link
+          to="/vehicles"
+          className="sidebar-link"
+          activeProps={{ "aria-current": "page" }}
+          onClick={onNavigate}
+        >
+          <CarFront aria-hidden="true" />
+          Vehicles
+        </Link>
+        {session?.user.role === "admin" && (
+          <Link
+            to="/pricing"
+            className="sidebar-link"
+            activeProps={{ "aria-current": "page" }}
+            onClick={onNavigate}
+          >
+            <Banknote aria-hidden="true" />
+            Pricing
+          </Link>
+        )}
         {session?.user.role === "admin" && (
           <Link
             to="/users"

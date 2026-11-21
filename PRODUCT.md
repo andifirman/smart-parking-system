@@ -28,6 +28,14 @@ calibration. ACCEPT does not authorize entry. Email/password authentication and
 invitation-only admin/operator accounts use PostgreSQL. Admins share one-time
 invitation and password-reset links manually. No parking sessions, IP-camera
 ingestion, or barrier control is implemented.
+Staff can register plates with optional customer names, search vehicle records,
+and view change history. Admin plate corrections require a recorded reason.
+Registration does not authorize entry or create a membership or parking visit.
+Admins manage named flat or configurable minute/hour block rates in Pricing and
+select one default for all vehicles. Earlier terms and actors remain in history.
+Pricing also includes one shared membership fee, fixed-day period and Free,
+fixed-amount or integer-percentage benefit, with versioned settings history.
+Visit billing, membership enrollment/renewal and payments are still pending.
 
 ## Primary Workflow
 
@@ -35,7 +43,7 @@ Camera and sensor operation leads the interface. Image upload is the secondary
 source. Keep the camera and capture action immediately visible, with the latest
 plate and evidence beside the viewer when space allows. The user rejected the
 previous stack of rounded dashboard cards and repetitive explanatory copy.
-A left sidebar provides Inspection, admin-only Users, Account, and Sign out on
+A left sidebar provides Inspection, Vehicles, admin-only Pricing and Users, Account, and Sign out on
 desktop. Below 1024px, a Menu button opens the same navigation in a drawer.
 
 ## Brand Commitments

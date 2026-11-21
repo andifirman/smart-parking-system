@@ -17,5 +17,5 @@ def get_db():
 
 
 def account_write_lock(db: Session):
-    # Serialize credential/account transitions across workers, including last-admin checks.
+    # Serialize staff mutations across workers, including last-admin checks.
     db.execute(text("SELECT pg_advisory_xact_lock(73210951)"))

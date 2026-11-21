@@ -1,5 +1,86 @@
 # Monorepo migration verification
 
+## Shared membership configuration — November 21, 2026
+
+Third approved task, delivered independently for review. Pricing now has Parking
+and Membership line tabs. Admins configure exactly one membership fee, dynamic
+fixed-day period and shared Free/fixed/percentage benefit. Previous settings,
+actors and timestamps remain in version history. Updates reject stale versions;
+transactions and a singleton database constraint protect concurrent creation.
+No settings are seeded and no deletion endpoint is exposed.
+
+| Check | Result |
+| --- | --- |
+| Root tests with real PostgreSQL | 155 Python tests passed, including all prior 112 and 43 membership-configuration cases; 20 frontend unit tests passed |
+| Benefit arithmetic | Free, fixed-discount zero floor, once-per-visit application, integer percentage boundaries and exact upward rounding passed; Rp10,001 less 10% returns Rp9,001 |
+| Permissions/concurrency | Admin-only read/write/history, session/CSRF/origin checks, invalid inputs, no-op/stale saves, competing initial/updated settings and singleton enforcement passed |
+| Browser suite | All 96 passed at desktop, 638px app pane and mobile, including 12 membership-settings cases and prior parking/vehicle/account/inspection coverage |
+| UI behavior | Fee/period/all benefits, value clearing on benefit changes, native validation, error retry, conflict reload, history pagination, disabled saves, keyboard tabs and session-loss late-response handling passed |
+| Root build, lint, typecheck, OpenAPI drift | Passed |
+| Migration | Upgrade, metadata drift, downgrade/re-upgrade and retained parking records passed in isolated schemas; final singleton migration checked again after removing unnecessary ID autoincrement |
+| Configured application database | Upgraded to `777cab2cd695`; existing account/vehicle/parking counts preserved; no seeded settings or schema drift |
+| Real built-app smoke | FastAPI + dedicated PostgreSQL: existing parking default preserved, shared settings create/reload/update/history, logout, API 401/404 and absence of browser errors passed |
+| Visual review | Desktop/app-pane/mobile screenshots inspected; same neutral surfaces and ruled forms retained; no viewport overflow |
+
+The dedicated smoke database and its temporary records were removed afterward.
+This task tests configuration and reusable benefit arithmetic. Membership
+enrollment, renewal, paid validity, eligibility, entry-time snapshots and cash
+payments remain unimplemented. No existing payment/visit records are claimed to
+have been tested. Physical hardware and recognition accuracy were not revalidated.
+
+## Parking pricing — November 21, 2026
+
+Second approved task, delivered independently for review. Added named flat and
+arbitrary minute/hour duration rules, one explicitly selected default for all
+vehicles, versioned edits, retained terms and actor/time history, and an exact
+started-block calculator. Management is admin-only. The current default is
+readable by authenticated operators. No sample rules or default are seeded.
+Visits, membership, discounts, checkout and cash payments remain separate work.
+
+| Check | Result |
+| --- | --- |
+| Root tests with real PostgreSQL | 112 Python tests passed, including all prior 77 and 35 pricing cases; 20 frontend unit tests passed |
+| Pricing rules | Flat/zero amounts, arbitrary 17-minute and hour blocks, minimum one block, exact and one-microsecond-over boundaries, negative elapsed time and invalid inputs verified |
+| Permissions and concurrency | Admin/operator, origin/CSRF/session checks, stale versions/defaults, simultaneous edits, competing defaults and database uniqueness constraint passed |
+| Browser suite | 84 passed at 1440×1000, 638×830 and 390×844; includes 15 pricing cases with mocked APIs |
+| Layout follow-up | All 15 pricing cases passed after fixing long-name overflow; keyboard controls, validation, error recovery, pagination, single-save controls, session clearing and retained history checked |
+| Root build, lint, typecheck, OpenAPI drift | Passed |
+| Migration | Upgrade, metadata drift and downgrade/re-upgrade verified on isolated schemas; existing vehicle/account records preserved |
+| Configured application database | Upgraded to `5172b1bcef4c`; account/vehicle counts preserved; no schema drift or seeded pricing records |
+| Real built-app smoke | Real FastAPI + isolated PostgreSQL: sign-in, create duration rule, select default, reload persistence, edit price, previous terms/history, sign-out, protected 401 and API 404 passed |
+| Visual check | Desktop/mobile and narrow-window pricing/history screenshots inspected; long supported names fit the viewport; neutral white content surfaces preserved |
+
+The temporary smoke account and rules existed only in a dedicated verification
+database, removed afterward. The reusable calculation works on supplied terms;
+entry-time snapshots and actual checkout will be integrated with parking visits.
+Physical hardware, representative recognition accuracy and real payments were
+not exercised. Historical results below retain their original scope and counts.
+
+## Vehicle records — November 21, 2026
+
+First approved parking-demo task, delivered separately for user review. Added
+authenticated registration, optional customer names for regular visitors,
+normalized unique plates, search/pagination, versioned name edits, admin-only
+plate corrections with required reasons, and retained actor/time/before-and-after
+history. No deletion, membership, pricing, visit or payment functionality is added.
+
+| Check | Result |
+| --- | --- |
+| Root tests with real PostgreSQL | 77 Python tests and 20 frontend unit tests passed; includes all prior tests and concurrent duplicate/stale vehicle writes |
+| Browser suite | 69 passed across 1440×1000, 638×830, and 390×844 with mocked APIs; includes 12 vehicle cases |
+| Keyboard follow-up | Three correction/history cases passed after adding row-action focus restoration on drawer close |
+| Build, lint, typecheck, OpenAPI drift | Passed from the repository root |
+| Vehicle migration | Additive upgrade, metadata drift, downgrade/re-upgrade, and retained accounts verified in isolated PostgreSQL schemas |
+| Configured application database | Upgraded to `336fb7ec53cc`; account count preserved and metadata drift check passed; no smoke users or records added there |
+| Real built-app smoke | FastAPI serving the build, real PostgreSQL login, registration, persistence after reload, correction, history, search, logout, protected 401s and unknown API 404s passed |
+| Layout | Desktop/mobile screenshots of records and correction/history drawers inspected; no page overflow; existing white body/login panels preserved |
+
+The real smoke used only a dedicated temporary verification database. Its account
+and records were removed with that database afterward. Mocked browser checks do
+not prove recognition accuracy. Physical camera/Arduino behavior, parking fees,
+membership, cash checkout and departure remain outside this task. Historical
+verification sections below retain the counts and limitations from their dates.
+
 Verified locally on November 17, 2026, using macOS Apple Silicon, Node 22.22.1,
 npm 10.9.4, uv 0.9.11, and Python 3.12.12.
 

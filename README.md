@@ -4,8 +4,11 @@ A local license-plate inspection application with image uploads, webcam captures
 YOLO detection/segmentation, PaddleOCR recognition, and an optional Arduino
 vehicle-presence trigger. `ACCEPT` is a recognition result, not permission to enter.
 Email/password access is invitation only, with admin and operator roles stored in
-PostgreSQL. Vehicle authorization, parking records, RTSP, and barrier control are
-future work.
+PostgreSQL. Staff can register vehicles, search plates and customer names, and
+review audited corrections. Admins can manage flat or duration-based parking
+rates and select one default, plus a shared membership fee, day-based period and
+parking benefit. Parking visits, billing integration, membership enrollment, vehicle
+authorization, RTSP, and barrier control remain future work.
 
 ## Monorepo
 
@@ -27,7 +30,7 @@ infrastructure/scripts/ Model packaging and OpenAPI export
 Frontend: TanStack Router and Query, Tailwind CSS v4, official shadcn components
 with Radix primitives. npm workspaces and Turborepo coordinate application tasks;
 uv manages the root Python environment and editable vision workspace member.
-SQLAlchemy, Psycopg, and Alembic manage account persistence and migrations.
+SQLAlchemy, Psycopg, and Alembic manage persistence and migrations.
 
 ## Setup (Windows, macOS, Linux)
 
@@ -93,7 +96,7 @@ and email changes are unavailable. Account actions preserve recognition semantic
 `ACCEPT` still never authorizes vehicle entry.
 
 Users can change their own password from **Account** in the sidebar. On smaller
-screens, open **Menu** to reach Inspection, Account, Sign out, and admin-only Users. Password
+screens, open **Menu** to reach Inspection, Vehicles, Account, Sign out, and admin-only Users. Password
 changes and completed resets revoke every session for the account. Deactivation
 and role changes also revoke sessions immediately. If the only admin loses their
 password, a trusted server operator can recover an existing active account:
@@ -101,6 +104,21 @@ password, a trusted server operator can recover an existing active account:
 ```sh
 uv run python -m apps.api.app.manage reset-password
 ```
+
+### Vehicle records
+
+After updating an existing installation, run `uv run alembic upgrade head` before
+starting the API. The vehicle migration adds tables and preserves existing accounts.
+
+Open **Vehicles** (`/vehicles`) to register a plate and an optional customer name.
+Spaces and hyphens are removed and plates are capitalized; duplicate normalized
+plates are rejected. Search by plate or customer and browse 25 records per page.
+Both staff roles can register vehicles and update names. Only admins can correct
+a registered plate, and a reason is required. **History** retains the original
+registration and changes with the actor, timestamp, and before/after values.
+Conflicting edits are rejected so another staff member's update is not overwritten.
+There is no record deletion. Registration alone does not create a parking visit
+or membership and does not authorize entry.
 
 Session cookies are HttpOnly and SameSite=Lax, with a 12-hour absolute lifetime.
 Production requires `APP_ENV=production`, an HTTPS `APP_ORIGIN`, and HTTPS at the
@@ -115,9 +133,49 @@ liveness endpoint is `/health/live`. Interactive API docs are disabled in
 production. There is no authentication bypass flag.
 
 Apply migrations explicitly before starting upgraded code. Back up PostgreSQL
-before upgrades. This first migration only creates account tables. Downgrading it
-drops those tables and their account data; use a backup to restore account data
-when rolling back. Model files, images, and recognition algorithms are unaffected.
+before upgrades. Migrations add account, vehicle, pricing, and membership-setting tables. Downgrading
+a migration drops its tables and their data; restore a backup when rolling back
+populated tables. Model files, images, and recognition algorithms are unaffected.
+
+### Parking pricing
+
+Admins open **Pricing** (`/pricing`), then **Parking**, to create named flat or duration-based
+rules, edit them, and select **Make default**. One default applies to all vehicles;
+saving a rule alone does not make it the default. No prices are seeded on upgrade.
+Operators can read the current default through the authenticated API but cannot
+manage rates.
+
+Amounts are whole, nonnegative rupiah. Duration rules use a positive whole number
+of minutes or hours. Each started block is charged in full, with at least one
+block for a recorded visit: Rp5,000 per 6 hours costs Rp5,000 at exactly 6 hours
+and Rp10,000 immediately afterward. Flat rates charge once regardless of duration.
+The backend calculation is ready; visit creation and checkout are separate tasks.
+
+**History** retains each version's terms, actor and time, including default
+selections. Updates reject stale versions; concurrent default selection cannot
+create two defaults. Rules and change history have no deletion action. Future
+visits must save their own entry-time terms so changes affect only future entries.
+Run `uv run alembic upgrade head` before using pricing after an update.
+
+### Shared membership settings
+
+Open **Pricing → Membership** as an admin to set one membership fee, one fixed
+validity period in days (such as 45), and one parking benefit shared by every
+member: **Free parking**, a **Fixed amount discount**, or a **Percentage discount**.
+There are no membership packages or vehicle-specific overrides. No settings are
+seeded during migration; the first save creates the shared configuration.
+
+Fees and fixed discounts use nonnegative whole rupiah. Validity uses a positive
+whole number of days. Percentage discounts use a whole number from 0 to 100.
+Benefits apply once to the regular visit total: fixed discounts cannot make it
+negative, and percentages round the final payable amount upward to whole rupiah.
+For example, Rp10,001 less 10% becomes Rp9,001. A Free benefit returns Rp0.
+
+Each change preserves its fee, duration, benefit, staff member and timestamp in
+**View membership history**. Stale saves are rejected with a reload action.
+Enrollment, renewal, eligibility dates/status and cash recording are separate
+tasks. Those workflows must save the terms applicable to each payment/entry;
+this configuration screen alone does not activate memberships or process payments.
 
 ## Develop and run
 

@@ -6,6 +6,23 @@ export type Health =
   | components["schemas"]["HealthReady"]
   | components["schemas"]["HealthDegraded"];
 
+export type Vehicle = components["schemas"]["VehiclePublic"];
+export type VehiclePage = components["schemas"]["VehiclePage"];
+export type VehicleChanges = components["schemas"]["VehicleChangePage"];
+export type ParkingRate = components["schemas"]["ParkingRatePublic"];
+export type ParkingRateInput = components["schemas"]["ParkingRateInput"];
+export type ParkingRatePage = components["schemas"]["ParkingRatePage"];
+export type ParkingRateChanges = components["schemas"]["ParkingRateChangePage"];
+export type MembershipConfiguration =
+  components["schemas"]["MembershipConfigurationPublic"];
+export type MembershipConfigurationInput = Omit<
+  components["schemas"]["MembershipConfigurationUpdate"],
+  "expected_version"
+>;
+export type MembershipSettings = components["schemas"]["MembershipSettings"];
+export type MembershipConfigurationChanges =
+  components["schemas"]["MembershipConfigurationChanges"];
+
 export type User = components["schemas"]["UserPublic"];
 export type AuthSession = components["schemas"]["SessionPublic"];
 export type Invitation = components["schemas"]["InvitationPublic"];
@@ -75,7 +92,14 @@ export async function request<T>(
     throw new ApiError(
       typeof data?.detail === "string"
         ? data.detail
-        : `Request failed (${response.status}). Please try again.`,
+        : Array.isArray(data?.detail)
+          ? data.detail
+              .map(
+                (error: { msg?: string; loc?: string[] }) =>
+                  `${String(error.loc?.at(-1) ?? "Input").replaceAll("_", " ")}: ${error.msg ?? "Invalid value"}`,
+              )
+              .join("; ")
+          : `Request failed (${response.status}). Please try again.`,
       response.status,
     );
   }

@@ -118,7 +118,8 @@
   font-size: 12px;
 }
 .inspection-main {
-  width: min(1600px, 100%);
+  width: 100%;
+  max-width: 1600px;
   margin-inline: auto;
   padding: 24px 28px 16px;
 }
@@ -594,7 +595,8 @@
 /* Account surfaces follow the same flat, ruled inspection worksheet. */
 .inline-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .text-link { text-underline-offset: 4px; text-decoration: underline; }
-.auth-page { width: min(100% - 40px, 420px); margin: 64px auto; }
+.auth-page { width: min(100% - 40px, 420px); margin: 64px auto; padding: 28px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.auth-page > :last-child { margin-bottom: 0; }
 .auth-page h1, .settings-page h1, .users-page h1 { font-size: 26px; line-height: 1.3; font-weight: 600; letter-spacing: -.035em; margin: 8px 0 16px; }
 .section-eyebrow { color: var(--muted-foreground); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 .page-intro { color: var(--muted-foreground); margin: 0 0 24px; }
@@ -631,7 +633,7 @@
   .invite-fields { flex-wrap: wrap; }
   .invite-fields > [data-slot=field]:first-child { min-width: 180px; }
   .page-heading { display: block; }
-  .auth-page { margin-top: 40px; }
+  .auth-page { margin-top: 40px; padding: 24px; }
 }
 @media (max-width: 599px) {
   .users-page [data-slot=table], .users-page [data-slot=table-body] { display: block; }
@@ -665,10 +667,109 @@
 .navigation-trigger { display: none; }
 .navigation-drawer { width: 280px; max-width: calc(100vw - 40px); padding: 0; gap: 0; }
 .navigation-drawer .app-navigation { overflow-y: auto; }
-.app-shell .settings-page, .app-shell .users-page { width: 100%; }
+.app-shell main { width: calc(100% - 48px); margin: 24px auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
 .app-shell .settings-page h1, .app-shell .page-heading { margin-top: 0; }
 @media (max-width: 1023px) {
   .app-shell { display: block; }
   .app-sidebar { display: none; }
   .navigation-trigger { display: inline-flex; }
+}
+
+@media (max-width: 760px) {
+  .app-shell main { width: calc(100% - 24px); margin: 12px auto; }
+}
+
+.vehicles-page { max-width: 1200px; padding: 28px; }
+.pricing-page { max-width: 1200px; padding: 28px; overflow-wrap: anywhere; }
+.pricing-tabs { margin-bottom: 24px; }
+.membership-terms { display: flex; flex-direction: column; gap: 12px; }
+.membership-terms > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; font-size: 13px; }
+.membership-terms dt { color: var(--muted-foreground); }
+.membership-terms dd { font-weight: 500; font-variant-numeric: tabular-nums; }
+.pricing-default > *, .pricing-editor > * { min-width: 0; }
+.pricing-page h1 { font-size: 26px; line-height: 1.3; font-weight: 600; letter-spacing: -.035em; }
+.pricing-page h2 { font-size: 16px; font-weight: 600; }
+.pricing-default { border-top: 1px solid var(--border); padding: 20px 0; display: grid; grid-template-columns: 1fr 2fr; gap: 20px; align-items: start; }
+.pricing-default > div:not([role=alert]) { display: flex; flex-direction: column; gap: 6px; }
+.pricing-default span, .pricing-editor p, .pricing-footnote { color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
+.pricing-default strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pricing-editor { border-block: 1px solid var(--border); padding: 24px 0; display: grid; grid-template-columns: 1fr 2fr; gap: 28px; }
+.pricing-editor > div p { margin-top: 10px; max-width: 32ch; }
+.pricing-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.pricing-fields [data-slot=input], .pricing-fields [data-slot=select-trigger] { height: 40px; width: 100%; }
+.pricing-duration { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-self: start; }
+.pricing-form-actions { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 16px; }
+.pricing-save-status { color: var(--success); min-height: 20px; margin-top: 12px; font-size: 13px; }
+.pricing-rules { margin-top: 20px; }
+.pricing-rules h2 { margin-bottom: 16px; }
+.pricing-page [data-slot=table-cell] { padding-block: 14px; white-space: normal; overflow-wrap: anywhere; }
+.pricing-pagination, .pricing-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.pricing-pagination { font-size: 12px; color: var(--muted-foreground); }
+.pricing-history { margin-top: 32px; border-top: 1px solid var(--border); }
+.pricing-history-list { margin-top: 16px; }
+.pricing-history-list li { border-top: 1px solid var(--border); padding: 16px 0; font-size: 13px; overflow-wrap: anywhere; }
+.pricing-history-list li > div { display: flex; justify-content: space-between; gap: 12px; }
+.pricing-history-list p { margin-top: 8px; }
+.pricing-history-list li > div span, .pricing-history-list p:last-child { font-size: 12px; color: var(--muted-foreground); }
+.pricing-footnote { margin-top: 24px; }
+@media (max-width: 1100px) {
+  .pricing-editor { grid-template-columns: 1fr; gap: 20px; }
+  .pricing-editor > div p { max-width: none; }
+}
+@media (max-width: 760px) {
+  .pricing-page { padding: 20px 12px; }
+  .pricing-default { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (max-width: 599px) {
+  .pricing-fields { grid-template-columns: 1fr; }
+  .pricing-page [data-slot=table], .pricing-page [data-slot=table-body] { display: block; }
+  .pricing-page [data-slot=table-header] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pricing-page [data-slot=table-row] { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 12px; padding: 16px 0; }
+  .pricing-page [data-slot=table-cell] { display: block; padding: 0; min-width: 0; }
+  .pricing-page [data-slot=table-cell]:nth-child(2), .pricing-page [data-slot=table-cell]:last-child { grid-column: 1 / -1; }
+  .pricing-page [data-slot=table-cell]:nth-child(3) { grid-column: 2; grid-row: 1; }
+}
+.vehicles-page h1 { font-size: 26px; line-height: 1.3; font-weight: 600; letter-spacing: -.035em; margin: 8px 0 16px; }
+.vehicles-page h2 { font-size: 16px; font-weight: 600; }
+.vehicle-registration { display: grid; grid-template-columns: 1fr 1.5fr; gap: 28px; padding: 20px 0; border-block: 1px solid var(--border); }
+.vehicle-registration p { margin-top: 10px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
+.vehicle-registration-fields { flex-direction: row; gap: 12px; align-items: flex-end; }
+.vehicle-registration-fields > [data-slot=field] { flex: 1; min-width: 0; }
+.vehicle-registration-fields input { height: 40px; }
+.vehicle-save-status { margin-top: 12px; min-height: 20px; color: var(--success); font-size: 13px; }
+.vehicle-records { margin-top: 20px; }
+.vehicle-list-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+.vehicle-list-toolbar form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.vehicle-list-toolbar [data-slot=field] { align-items: center; }
+.vehicle-list-toolbar input { min-width: 0; flex: 1; height: 40px; }
+.vehicle-plate, .change-plate { font-family: var(--font-mono); font-size: 13px; }
+.vehicles-page [data-slot=table-cell] { padding-block: 14px; }
+.vehicles-page [data-slot=table-cell] time { font-size: 12px; color: var(--muted-foreground); }
+.vehicle-loading { display: flex; flex-direction: column; gap: 12px; }
+.vehicle-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; font-size: 12px; color: var(--muted-foreground); }
+.vehicle-drawer { width: 480px; max-width: calc(100vw - 16px); }
+.vehicle-drawer-body { padding: 0 16px 24px; overflow-y: auto; }
+.vehicle-history { display: flex; flex-direction: column; }
+.vehicle-history li { border-top: 1px solid var(--border); padding: 16px 0; }
+.vehicle-history li > p { margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
+.change-heading { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.change-heading time { font-size: 11px; color: var(--muted-foreground); }
+.change-reason { line-height: 1.6; }
+@media (max-width: 1100px) {
+  .vehicle-registration { grid-template-columns: 1fr; gap: 20px; }
+}
+@media (max-width: 760px) {
+  .vehicles-page { padding: 20px 12px; }
+  .vehicle-registration-fields { flex-wrap: wrap; }
+  .vehicle-registration-fields > [data-slot=field] { flex: 1 1 140px; }
+  .vehicle-list-toolbar form { width: 100%; }
+  .vehicle-list-toolbar [data-slot=field] { flex: 1; min-width: 0; }
+}
+@media (max-width: 599px) {
+  .vehicles-page [data-slot=table], .vehicles-page [data-slot=table-body] { display: block; }
+  .vehicles-page [data-slot=table-header] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .vehicles-page [data-slot=table-row] { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 10px; padding: 16px 0; }
+  .vehicles-page [data-slot=table-cell] { display: block; padding: 0; white-space: normal; min-width: 0; overflow-wrap: anywhere; }
+  .vehicles-page [data-slot=table-cell]:first-child, .vehicles-page [data-slot=table-cell]:last-child { grid-column: 1 / -1; }
+  .vehicles-page [data-slot=table-cell]:nth-child(3) { text-align: right; }
 }

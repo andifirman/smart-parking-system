@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import re
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,11 +12,7 @@ from time import perf_counter
 import cv2
 import numpy as np
 
-PLATE_PATTERN = re.compile(r"^[A-Z]{1,3}[0-9]{1,4}[A-Z]{0,3}$")
-
-
-def normalize_plate_text(value: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", value.upper())
+from parking_vision.recognition.plates import PLATE_PATTERN, normalize_plate_text
 
 
 def decision_status(

@@ -21,6 +21,18 @@ const UsersPage = React.lazy(() =>
   import("@/pages/users").then((module) => ({ default: module.UsersPage })),
 );
 
+// eslint-disable-next-line react-refresh/only-export-components -- Route binding belongs to this entry point.
+const VehiclesPage = React.lazy(() =>
+  import("@/pages/vehicles").then((module) => ({
+    default: module.VehiclesPage,
+  })),
+);
+
+// eslint-disable-next-line react-refresh/only-export-components -- Route binding belongs to this entry point.
+const PricingPage = React.lazy(() =>
+  import("@/pages/pricing").then((module) => ({ default: module.PricingPage })),
+);
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false } },
 });
@@ -43,6 +55,28 @@ const inspectionRoute = createRoute({
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     inspectionRoute,
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/pricing",
+      component: () => (
+        <ProtectedPage admin>
+          <React.Suspense fallback={<p role="status">Loading pricing…</p>}>
+            <PricingPage />
+          </React.Suspense>
+        </ProtectedPage>
+      ),
+    }),
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/vehicles",
+      component: () => (
+        <ProtectedPage>
+          <React.Suspense fallback={<p role="status">Loading vehicles…</p>}>
+            <VehiclesPage />
+          </React.Suspense>
+        </ProtectedPage>
+      ),
+    }),
     createRoute({
       getParentRoute: () => rootRoute,
       path: "/login",

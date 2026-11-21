@@ -23,6 +23,8 @@ from apps.api.app.core.security import current_identity
 from apps.api.app.db.session import engine_for
 from apps.api.app.models.auth import User
 from apps.api.app.routers.auth import router as auth_router
+from apps.api.app.routers.vehicles import router as vehicles_router
+from apps.api.app.routers.pricing import router as pricing_router
 from apps.api.app.schemas.auth import Liveness
 from apps.api.app.services.sensor_service import SensorService
 from apps.api.app.schemas.responses import AnprResult, HealthDegraded, HealthReady, SensorStatus
@@ -63,6 +65,8 @@ app = FastAPI(title="Smart Parking System", version="0.1.0", lifespan=lifespan,
               docs_url=None if production else "/docs", redoc_url=None if production else "/redoc",
               openapi_url=None if production else "/openapi.json")
 app.include_router(auth_router)
+app.include_router(vehicles_router)
+app.include_router(pricing_router)
 
 
 @app.middleware("http")
@@ -130,6 +134,8 @@ def get_anpr_service() -> "AnprService":
 @app.get("/reset-password", include_in_schema=False)
 @app.get("/account", include_in_schema=False)
 @app.get("/users", include_in_schema=False)
+@app.get("/vehicles", include_in_schema=False)
+@app.get("/pricing", include_in_schema=False)
 def index() -> FileResponse:
     if not (WEB_ROOT / "index.html").is_file():
         raise HTTPException(status_code=503, detail="Frontend not built. Run npm run build, or use npm run dev.")
