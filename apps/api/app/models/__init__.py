@@ -1,4 +1,9 @@
 from apps.api.app.models.auth import Base as Base
+from apps.api.app.models.membership import (
+    Membership as Membership,
+    MembershipPayment as MembershipPayment,
+    MembershipStatusChange as MembershipStatusChange,
+)
 from apps.api.app.models.membership_config import (
     MembershipConfiguration as MembershipConfiguration,
     MembershipConfigurationChange as MembershipConfigurationChange,
@@ -10,4 +15,8 @@ from apps.api.app.models.pricing import (
 from apps.api.app.models.vehicle import (
     Vehicle as Vehicle,
     VehicleChange as VehicleChange,
+)
+from apps.api.app.models.visit import (
+    ParkingVisit as ParkingVisit,
+    VisitEvent as VisitEvent,
 )

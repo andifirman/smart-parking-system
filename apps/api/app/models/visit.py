@@ -1,0 +1,104 @@
+from datetime import datetime
+from enum import StrEnum
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from apps.api.app.models.auth import Base
+
+
+class VisitState(StrEnum):
+    PENDING_ENTRY = "PENDING_ENTRY"
+    ACTIVE = "ACTIVE"
+    CHECKOUT_PENDING = "CHECKOUT_PENDING"
+    AWAITING_DEPARTURE = "AWAITING_DEPARTURE"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+OPEN_STATES = (
+    VisitState.PENDING_ENTRY,
+    VisitState.ACTIVE,
+    VisitState.CHECKOUT_PENDING,
+    VisitState.AWAITING_DEPARTURE,
+)
+state_type = Enum(
+    VisitState, native_enum=False, create_constraint=True, name="valid_visit_state"
+)
+
+
+class ParkingVisit(Base):
+    __tablename__ = "parking_visits"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    attempt_id: Mapped[UUID] = mapped_column(unique=True)
+    lane: Mapped[str] = mapped_column(String(64))
+    plate: Mapped[str] = mapped_column(String(10))
+    vehicle_id: Mapped[UUID | None] = mapped_column(ForeignKey("vehicles.id"))
+    state: Mapped[VisitState] = mapped_column(state_type)
+    version: Mapped[int]
+    entered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    departed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "plate ~ '^[A-Z]{1,3}[0-9]{1,4}[A-Z]{0,3}$'", name="valid_visit_plate"
+        ),
+        CheckConstraint("version > 0", name="positive_visit_version"),
+        CheckConstraint(
+            "(state IN ('PENDING_ENTRY', 'CANCELLED') AND entered_at IS NULL) OR "
+            "(state NOT IN ('PENDING_ENTRY', 'CANCELLED') AND entered_at IS NOT NULL AND vehicle_id IS NOT NULL)",
+            name="visit_confirmed_entry",
+        ),
+        CheckConstraint(
+            "(state = 'COMPLETED') = (departed_at IS NOT NULL) AND departed_at >= entered_at",
+            name="visit_confirmed_departure",
+        ),
+        Index(
+            "uq_open_visit_plate",
+            plate,
+            unique=True,
+            postgresql_where=state.in_(OPEN_STATES),
+        ),
+        Index(
+            "uq_open_visit_vehicle",
+            vehicle_id,
+            unique=True,
+            postgresql_where=state.in_(OPEN_STATES),
+        ),
+    )
+
+
+class VisitEvent(Base):
+    __tablename__ = "parking_visit_events"
+    __table_args__ = (
+        UniqueConstraint("visit_id", "version"),
+        CheckConstraint("occurred_at <= recorded_at", name="visit_event_time_order"),
+    )
+
+    request_id: Mapped[UUID] = mapped_column(primary_key=True)
+    request_hash: Mapped[str] = mapped_column(String(64))
+    visit_id: Mapped[UUID] = mapped_column(ForeignKey("parking_visits.id"))
+    version: Mapped[int]
+    command: Mapped[str] = mapped_column(String(32))
+    previous_state: Mapped[VisitState | None] = mapped_column(
+        Enum(VisitState, native_enum=False)
+    )
+    state: Mapped[VisitState] = mapped_column(state_type)
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    actor_name: Mapped[str] = mapped_column(String(100))
+    reason: Mapped[str | None] = mapped_column(String(500))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

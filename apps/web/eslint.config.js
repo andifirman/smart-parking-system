@@ -28,6 +28,7 @@ export default tseslint.config(
             "buttonVariants",
             "badgeVariants",
             "tabsListVariants",
+            "toggleVariants",
           ],
         },
       ],

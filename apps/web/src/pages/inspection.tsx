@@ -29,8 +29,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCamera } from "@/hooks/use-camera";
 import { useInspection, useSensorTrigger } from "@/hooks/use-inspection";
+import type { CaptureDirection } from "@/hooks/use-inspection";
 import { healthOptions, sensorOptions } from "@/lib/api";
 import type { AnprResult } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -42,14 +44,118 @@ const statusVariant = {
 } as const;
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 
+function CapturePlateReview({
+  direction,
+  result,
+}: {
+  direction: CaptureDirection;
+  result: AnprResult | undefined;
+}) {
+  const label = direction === "entry" ? "Entry" : "Exit";
+  const [plate, setPlate] = useState(
+    result?.detections.length === 1 ? result.detections[0].plate_text : "",
+  );
+  const [prepared, setPrepared] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <form
+      className="capture-plate-review"
+      aria-label={`${label} plate review`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const normalized = plate.toUpperCase().replace(/[\s-]/g, "");
+        if (
+          !/^[A-Za-z0-9\s-]+$/.test(plate) ||
+          !/^[A-Z]{1,3}[0-9]{1,4}[A-Z]{0,3}$/.test(normalized)
+        ) {
+          setError("Enter 1–3 letters, 1–4 digits and up to 3 ending letters.");
+          setPrepared(null);
+          return;
+        }
+        setError(null);
+        setPlate(normalized);
+        setPrepared(normalized);
+      }}
+    >
+      {result && result.detections.length > 1 && (
+        <div className="capture-plate-choices">
+          <p>
+            Multiple plates detected. Choose one or enter the correct plate.
+          </p>
+          {result.detections
+            .filter((item) => item.plate_text)
+            .map((item) => (
+              <Button
+                key={item.index}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPlate(item.plate_text);
+                  setPrepared(null);
+                  setError(null);
+                  input.current?.focus();
+                }}
+              >
+                Select {item.plate_text}
+              </Button>
+            ))}
+        </div>
+      )}
+      <FieldGroup>
+        <Field data-invalid={Boolean(error)}>
+          <FieldLabel htmlFor="capture-plate">{label} plate</FieldLabel>
+          <Input
+            ref={input}
+            id="capture-plate"
+            value={plate}
+            maxLength={32}
+            required
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            aria-invalid={Boolean(error)}
+            aria-describedby="capture-plate-help capture-plate-error"
+            onChange={(event) => {
+              setPlate(event.target.value);
+              setPrepared(null);
+              setError(null);
+            }}
+          />
+          <FieldDescription id="capture-plate-help">
+            Correct the recognized plate or type it manually.
+          </FieldDescription>
+          <p id="capture-plate-error" role={error ? "alert" : undefined}>
+            {error}
+          </p>
+        </Field>
+      </FieldGroup>
+      <Button type="submit" variant="outline">
+        Use {direction} plate
+      </Button>
+      {prepared && (
+        <p role="status">
+          {label} plate ready: <strong>{prepared}</strong>
+        </p>
+      )}
+      <p className="capture-preparation-note">
+        Plate review only. No parking visit is recorded.
+      </p>
+    </form>
+  );
+}
+
 function Recognition({
   result,
   pending,
   cameraMode,
+  review,
 }: {
   result: AnprResult | undefined;
   pending: boolean;
   cameraMode: boolean;
+  review?: React.ReactNode;
 }) {
   return (
     <>
@@ -116,6 +222,7 @@ function Recognition({
                 <p>Try a clearer frame or a closer camera position.</p>
               </div>
             )}
+            {review}
             {cameraMode && (
               <figure className="capture-evidence">
                 <img
@@ -127,14 +234,17 @@ function Recognition({
             )}
           </>
         ) : (
-          <Empty className="recognition-empty">
-            <EmptyHeader>
-              <EmptyTitle>No capture yet</EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              Plate text and evidence appear after capture.
-            </EmptyContent>
-          </Empty>
+          <>
+            <Empty className="recognition-empty">
+              <EmptyHeader>
+                <EmptyTitle>No capture yet</EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent>
+                Plate text and evidence appear after capture.
+              </EmptyContent>
+            </Empty>
+            {review}
+          </>
         )}
       </div>
       <p className="recognition-note">
@@ -159,6 +269,7 @@ export function InspectionPage() {
   } = useCamera();
   const inspection = useInspection();
   const [sourceMode, setSourceMode] = useState("camera");
+  const [direction, setDirection] = useState<CaptureDirection>("entry");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -169,18 +280,31 @@ export function InspectionPage() {
     },
     [],
   );
-  const { analyze } = inspection;
+  const { analyze, reset: resetInspection } = inspection;
   const capture = useCallback(() => {
-    if (cameraPhase === "ready") void analyze(captureFrame, "Camera capture");
-  }, [cameraPhase, captureFrame, analyze]);
+    if (cameraPhase === "ready")
+      void analyze(
+        captureFrame,
+        direction === "entry" ? "Entry camera capture" : "Exit camera capture",
+        direction,
+      );
+  }, [cameraPhase, captureFrame, analyze, direction]);
   const trigger = useSensorTrigger(sensor.data, capture);
   const closeCamera = () => {
     trigger.disarm();
     stopCamera();
+    resetInspection();
   };
   const changeSource = (value: string) => {
     if (value !== "camera") closeCamera();
+    else resetInspection();
     setSourceMode(value);
+  };
+  const changeDirection = (value: string) => {
+    if ((value !== "entry" && value !== "exit") || value === direction) return;
+    trigger.disarm();
+    resetInspection();
+    setDirection(value);
   };
   const selectFile = (selected: File | null) => {
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
@@ -306,6 +430,20 @@ export function InspectionPage() {
                 </TabsList>
               </div>
               <TabsContent value="camera" className="source-panel">
+                <div className="capture-direction">
+                  <span id="capture-direction-label">Capture mode</span>
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="lg"
+                    value={direction}
+                    onValueChange={changeDirection}
+                    aria-labelledby="capture-direction-label"
+                  >
+                    <ToggleGroupItem value="entry">Entry</ToggleGroupItem>
+                    <ToggleGroupItem value="exit">Exit</ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
                 <div className="preview-stage">
                   <video
                     ref={videoRef}
@@ -525,6 +663,15 @@ export function InspectionPage() {
               result={result}
               pending={inspection.pending}
               cameraMode={sourceMode === "camera"}
+              review={
+                sourceMode === "camera" && !inspection.pending ? (
+                  <CapturePlateReview
+                    key={`${direction}:${inspection.attempt}`}
+                    direction={inspection.direction ?? direction}
+                    result={result}
+                  />
+                ) : undefined
+              }
             />
           </aside>
         </div>

@@ -1,11 +1,13 @@
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from apps.api.app.models.auth import User
 from apps.api.app.models.vehicle import Vehicle, VehicleChange
+from apps.api.app.models.visit import OPEN_STATES, ParkingVisit
+from apps.api.app.models.membership import Membership
 from apps.api.app.schemas.vehicle import VehicleInput, VehicleUpdate
 
 
@@ -16,7 +18,13 @@ def find_vehicle(db: Session, vehicle_id: UUID) -> Vehicle:
     return vehicle
 
 
+def lock_plate(db: Session, plate: str):
+    # Unknown plates have no vehicle row to lock during registration or entry.
+    db.execute(select(func.pg_advisory_xact_lock(1, func.hashtext(plate))))
+
+
 def ensure_plate_available(db: Session, plate: str, except_id: UUID | None = None):
+    lock_plate(db, plate)
     query = select(Vehicle.id).where(Vehicle.plate == plate)
     if except_id:
         query = query.where(Vehicle.id != except_id)
@@ -24,6 +32,13 @@ def ensure_plate_available(db: Session, plate: str, except_id: UUID | None = Non
         raise HTTPException(
             409, "This plate is already registered. Search for its existing record."
         )
+    reserved = select(ParkingVisit.id).where(
+        ParkingVisit.plate == plate,
+        ParkingVisit.state.in_(OPEN_STATES),
+        ParkingVisit.vehicle_id.is_distinct_from(except_id),
+    )
+    if db.scalar(reserved):
+        raise HTTPException(409, "An open parking visit reserves this plate.")
 
 
 def register_vehicle(db: Session, body: VehicleInput, actor: User) -> Vehicle:
@@ -70,6 +85,10 @@ def update_vehicle(
         ensure_plate_available(db, plate, vehicle.id)
     if plate == vehicle.plate and customer == vehicle.customer_name:
         return vehicle
+    if not customer and db.scalar(
+        select(Membership.id).where(Membership.vehicle_id == vehicle.id)
+    ):
+        raise HTTPException(400, "Membership vehicles require a customer name.")
     db.add(
         VehicleChange(
             vehicle_id=vehicle.id,

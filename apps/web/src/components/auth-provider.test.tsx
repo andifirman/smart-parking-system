@@ -10,7 +10,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthProvider } from "./auth-provider";
 import { useAuth } from "@/hooks/auth-context";
 import { request, setApiSession } from "@/lib/api";
-import { authSession } from "@/test/fixtures";
+import { authSession, membershipEnrollment } from "@/test/fixtures";
+import {
+  pendingMembershipPayment,
+  rememberMembershipPayment,
+} from "@/lib/pending-membership-payment";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -64,10 +68,15 @@ it("updates the observed session on sign-in and sign-out and removes private cac
   await screen.findByText("Test Admin");
   client.setQueryData(["health"], { private: "model details" });
   client.setQueryData(["users"], [authSession.user]);
+  rememberMembershipPayment(authSession, {
+    operation: "enrollment",
+    body: membershipEnrollment,
+  });
   fireEvent.click(screen.getByText("Clear session"));
   await screen.findByText("Signed out");
   expect(client.getQueryData(["health"])).toBeUndefined();
   expect(client.getQueryData(["users"])).toBeUndefined();
+  expect(pendingMembershipPayment(authSession)).toBeNull();
 });
 
 it("session loss cancels requests and rejects late responses from the previous user", async () => {

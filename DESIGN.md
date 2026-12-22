@@ -275,13 +275,22 @@ Use the square bordered inspection console and ruled result records for this sur
 
 ### Navigation
 
-Camera is the default source, Upload image the secondary line tab. The selected source uses a thin ink underline rather than a filled segmented pill. Preserve Radix keyboard behavior and visible focus. Switching away from Camera stops the stream and disarms the sensor. Stop camera is an explicitly written control with the same accessible name as its visible label. The desktop sidebar holds identity, Inspection, Vehicles, admin-only Pricing and Users, Account, and
+Camera is the default source, Upload image the secondary line tab. The selected source uses a thin ink underline rather than a filled segmented pill. Preserve Radix keyboard behavior and visible focus. Switching away from Camera stops the stream and disarms the sensor. Stop camera is an explicitly written control with the same accessible name as its visible label. The desktop sidebar holds identity, Inspection, Vehicles, Memberships, admin-only Pricing and Users, Account, and
 Sign out. User identity and role sit above the account controls at the bottom.
 Active destinations use a written label, a muted rectangular background, and an
 ink left rule. The workspace header holds the page name and model status. Below
 1024px, Menu opens the same links in an accessible left drawer, which closes on
 navigation, Escape, or resizing to desktop. A focus-revealed skip link targets the
 page content.
+
+The Camera panel has an explicit Capture mode selector using the local shadcn
+single ToggleGroup: Entry or Exit, with keyboard arrow/space support. Keep it
+above the viewer and label the returned capture direction. A ruled plate-review
+form sits with recognition before the captured frame: prefill one detection,
+offer choices for multiple plates, and allow correction/manual input. Retain the
+original recognized text, status and evidence. A prepared plate is explicitly
+local; do not imply a recorded visit or departure. Mode changes clear drafts and
+cancel stale results while keeping the live camera available.
 
 ### Capture → record
 
@@ -331,3 +340,13 @@ The Membership tab presents one shared fee, fixed-day validity and parking
 benefit in the same two-column form pattern, stacking fields on phones. Retain
 explicit unconfigured/loading/error states, a current-settings summary, and
 version history with actors. No package cards or per-vehicle benefit controls.
+
+Memberships is the staff enrollment/renewal worksheet: plate lookup above the
+selected record, followed by a searchable status-filtered list. Show the quoted
+fee and inclusive validity dates before a labeled cash-confirmation checkbox;
+zero fees explicitly say No payment required. Keep suspension/resume controls
+admin-only with confirmation. Payments and status history use line tabs and
+ruled records; payment date filters use labeled native date inputs and Jakarta
+dates. Fields and records wrap on phones. Retained uncertain saves show a single
+retry action and block another payment until resolved. Preserve written
+loading/error/empty states and clear private retry data on session loss.

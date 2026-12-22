@@ -1,5 +1,98 @@
 # Monorepo migration verification
 
+## PRK-5 · Parking visit persistence
+
+A dedicated PostgreSQL database with temporary test schemas passed 192 Python
+tests, including 11 [visit tests](../../tests/test_visits.py). All 26 web unit
+tests, Ruff, web type checking, OpenAPI drift and Alembic metadata checks passed.
+
+- Exercised the seven legal transitions, rejected every other state and command
+  pairing, and verified that sign-out leaves the visit intact.
+- Raced normalized plate reservations, vehicle IDs, duplicate references,
+  passage confirmations and competing checkout transitions. Replays returned
+  their original event after later state changes.
+- Rolled back registration, its audit record and activation together. Downgrade
+  and re-upgrade preserved staff access, vehicles, the default rate, membership
+  settings and receipts. Downgrade refused to drop populated visit history.
+
+The write tests call the internal service with verified commands. They exercise
+state changes only. They do not verify actual passage, calculate invoices,
+collect cash or operate a barrier. The application database was left unchanged.
+
+## Explicit webcam Entry/Exit capture preparation — November 21, 2026
+
+First M4 task, delivered separately for review. The Camera source now has explicit
+Entry/Exit selection using the official shadcn/Radix single ToggleGroup. The
+selected direction stays with its analysis and the local plate-review form.
+One detection prefills the form; multiple detections require selection/manual
+input. Staff can correct or type plates without camera/model availability, with
+syntax validation and normalization matching vehicle records. Original model
+text, statuses, confidence, crops and timing remain visible.
+
+Mode changes retain the live preview, disarm sensors, clear drafts/results and
+abort pending requests. Generation checks discard stale camera encoding and
+responses; an older request cannot clear the busy state of a newer capture.
+Source changes, camera close, navigation and session loss release/cancel the
+appropriate camera/analysis state. Existing upload and optional sensor workflows
+remain covered. No Arduino or synthetic sensor event is required to capture.
+
+| Check | Result |
+| --- | --- |
+| Root tests | 181 Python tests passed against isolated real PostgreSQL schemas; all 26 frontend unit tests passed, including three new cancellation/context cases |
+| Full browser suite | 135 passed across desktop, 638px app pane and mobile; includes 21 new capture-mode cases and all prior 114 |
+| Mode/review behavior | Keyboard arrow/space selection, explicit direction labels, manual/corrected normalization, invalid plates, no detections, unavailable recognition and multiple-plate selection passed |
+| Lifecycle/concurrency | Mode/source changes during analysis, cancelled encoding, ignored old responses, overlap prevention, sensor disarming, navigation/session cleanup and track release passed |
+| Root build, lint, typecheck, OpenAPI drift | Passed; no endpoint/schema or dependency changes required. Official ToggleGroup/Toggle components reuse installed Radix; shared variant export follows the existing lint convention |
+| Built FastAPI serving | Current index and referenced assets served successfully; protected API 401 and unknown API 404 preserved |
+| Visual review | Desktop/app-pane/mobile inspected; neutral white panels, ruled review form and original evidence retained; no horizontal overflow. Design scan produced typography advisories for existing documented sizes and the upstream Toggle small variant; no visual redesign introduced |
+
+The new form prepares a plate locally and explicitly says that no parking visit
+is recorded. Automatic entry, persisted visits, billing, checkout, payment and
+departure remain separate tasks. No database migration or demo records were
+added for capture modes. Browser footage and recognition responses were synthetic;
+physical webcams, Arduinos and real recognition accuracy were not revalidated.
+Changes remain uncommitted. Stop for user review before the next M4 task.
+
+## Membership enrollment, renewal and cash recording — November 21, 2026
+
+Fourth approved M3 task, delivered separately for review. Added the staff
+Memberships screen and authenticated enrollment/renewal, lookup and history APIs.
+One membership belongs to one stable vehicle ID. Enrollment requires a name and
+records the full configured cash fee (or no-payment settlement for zero), vehicle
+registration/name audit, membership validity and receipt in one transaction.
+Admins suspend/resume with confirmation, actor/time and optional reason.
+
+| Check | Result |
+| --- | --- |
+| Root PostgreSQL tests | 181 passed: all prior 155 plus 26 membership-operation cases |
+| Frontend unit tests | 23 passed; added retained-payment/session-isolation/storage-failure coverage and sign-out cleanup |
+| Full browser suite | 114 passed on desktop, 638px app pane and mobile; includes 18 membership-operation cases |
+| Focused browser follow-up | All 18 membership cases passed after clarifying mobile expiry labels, correcting the mock's post-renewal preview periods and adding payment date filters; all 26 membership API cases passed again |
+| Financial integrity | Same-reference sequential/concurrent replays return one immutable receipt; competing references cannot duplicate enrollment/renewal; a failed transaction rolls back vehicle, membership and receipt together |
+| Dates/status | Jakarta midnight boundaries, inclusive day one, active/expired extension rules, suspension without paused expiry, renewal retaining suspension and expired resume passed; inclusive payment-date filters, reversed ranges and maximum date checked |
+| Validation/permissions | Full payment confirmation, no partial/card/backdated overrides, required member names, stale pricing/vehicle/member/day checks, operator/admin/CSRF/origin rules and protected history passed |
+| Snapshot/identity | Paid fee/period/benefit/actor/plate/name retained after settings or vehicle corrections; a member's customer name cannot be cleared |
+| Root build, lint, typecheck, OpenAPI drift, uv lock | Passed; timezone data declared directly for portable IANA Jakarta dates |
+| Migration | Additive upgrade, metadata drift, downgrade/re-upgrade and retained preexisting configuration/vehicles passed in isolated schemas |
+| Configured application database | Upgraded to `42c365c27a8a`; previous record counts preserved; no members or payments seeded |
+| Real built application | Real FastAPI/PostgreSQL admin configuration, operator cash enrollment/renewal, exact receipt replay, reload persistence, admin-only suspension/resume, renewal while suspended, immutable histories and API 401/404 passed |
+| UI and recovery | Desktop/mobile/narrow-window screenshots inspected; keyboard checkbox/forms and status confirmation, filters/pagination, lost-response recovery after refresh, no duplicate collection, and private retry-state removal on sign-out passed |
+
+The real smoke used synthetic cash declarations and temporary accounts in a
+dedicated verification database, removed afterward. No money was transferred and
+no installation users or pricing settings were replaced. UTC receipt serialization
+was normalized after tests exposed different PostgreSQL timezone offsets on a
+new response versus a replay; exact receipt comparisons now pass.
+
+An uncertain attempt is retained only within the same browser tab/session. After
+sign-out, session replacement or closing the tab, staff must review payment history
+before recording another transaction. Server idempotency and immutable receipts
+remain authoritative. Browser site storage is required before submission.
+
+Parking visits, entry-time benefit snapshots, parking checkout and parking cash
+payments remain unimplemented. Hardware, recognition accuracy, real cash-drawer
+operation and deployed HTTPS were not revalidated by this membership task.
+
 ## Shared membership configuration — November 21, 2026
 
 Third approved task, delivered independently for review. Pricing now has Parking

@@ -61,6 +61,102 @@ it("reports request failures and allows a subsequent attempt", async () => {
   );
 });
 
+it("clears capture context and skips a frame encoded after a mode reset", async () => {
+  const { result } = renderHook(useInspection, { wrapper: wrapper() });
+  let encode!: (file: File) => void;
+  let running!: Promise<void>;
+  act(() => {
+    running = result.current.analyze(
+      () =>
+        new Promise<File>((resolve) => {
+          encode = resolve;
+        }),
+      "Entry camera capture",
+      "entry",
+    );
+  });
+  expect(result.current.direction).toBe("entry");
+  act(() => result.current.reset());
+  await act(async () => {
+    encode(new File(["image"], "capture.jpg"));
+    await running;
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(result.current.pending).toBe(false);
+  expect(result.current.direction).toBeNull();
+  expect(result.current.source).toBe("");
+  expect(result.current.inputFile).toBeNull();
+  expect(result.current.result).toBeUndefined();
+});
+
+it("aborts a superseded capture without exposing its response or unlocking a newer capture", async () => {
+  const responses: ((response: Response) => void)[] = [];
+  fetchMock.mockImplementation(
+    () => new Promise<Response>((resolve) => responses.push(resolve)),
+  );
+  const { result } = renderHook(useInspection, { wrapper: wrapper() });
+  const file = new File(["image"], "capture.jpg");
+  let entry!: Promise<void>;
+  act(() => {
+    entry = result.current.analyze(file, "Entry camera capture", "entry");
+  });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+  act(() => result.current.reset());
+  expect(signal.aborted).toBe(true);
+  let exit!: Promise<void>;
+  act(() => {
+    exit = result.current.analyze(file, "Exit camera capture", "exit");
+  });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    responses[0](Response.json(anprResult));
+    await entry;
+  });
+  expect(result.current.pending).toBe(true);
+  expect(result.current.result).toBeUndefined();
+  expect(result.current.error).toBeNull();
+  await act(() => result.current.analyze(file, "Duplicate", "entry"));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    responses[1](Response.json(anprResult));
+    await exit;
+  });
+  expect(result.current.direction).toBe("exit");
+  expect(result.current.source).toBe("Exit camera capture");
+  expect(result.current.result?.detection_count).toBe(1);
+  act(() => result.current.reset());
+  fetchMock.mockResolvedValueOnce(Response.json(anprResult));
+  await act(() => result.current.analyze(file, "uploaded.jpg"));
+  expect(result.current.direction).toBeNull();
+});
+
+it("aborts an in-flight analysis when the inspection page unmounts", async () => {
+  let resolve!: (response: Response) => void;
+  fetchMock.mockReturnValue(
+    new Promise<Response>((done) => {
+      resolve = done;
+    }),
+  );
+  const { result, unmount } = renderHook(useInspection, { wrapper: wrapper() });
+  let running!: Promise<void>;
+  act(() => {
+    running = result.current.analyze(
+      new File(["image"], "capture.jpg"),
+      "Exit camera capture",
+      "exit",
+    );
+  });
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+  unmount();
+  expect(signal.aborted).toBe(true);
+  await act(async () => {
+    resolve(Response.json(anprResult));
+    await running;
+  });
+});
+
 it("baselines on arm, ignores duplicates, and rebaselines after a restart", async () => {
   fetchMock.mockResolvedValue(Response.json({ ...sensorStatus, event_id: 8 }));
   const capture = vi.fn();
@@ -157,7 +253,13 @@ it("does not send a camera frame encoded after leaving the authenticated page", 
   let encode!: (file: File) => void;
   let pending!: Promise<void>;
   act(() => {
-    pending = result.current.analyze(() => new Promise<File>((resolve) => { encode = resolve; }), "Camera");
+    pending = result.current.analyze(
+      () =>
+        new Promise<File>((resolve) => {
+          encode = resolve;
+        }),
+      "Camera",
+    );
   });
   unmount();
   await act(async () => {

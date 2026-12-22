@@ -22,6 +22,19 @@ export type MembershipConfigurationInput = Omit<
 export type MembershipSettings = components["schemas"]["MembershipSettings"];
 export type MembershipConfigurationChanges =
   components["schemas"]["MembershipConfigurationChanges"];
+export type Membership = components["schemas"]["MembershipPublic"];
+export type MembershipLookup = components["schemas"]["MembershipLookup"];
+export type MembershipPage = components["schemas"]["MembershipPage"];
+export type MembershipEnrollment =
+  components["schemas"]["MembershipEnrollment"];
+export type MembershipRenewal = components["schemas"]["MembershipRenewal"];
+export type MembershipPayment =
+  components["schemas"]["MembershipPaymentPublic"];
+export type MembershipPaymentPage =
+  components["schemas"]["MembershipPaymentPage"];
+export type MembershipStatusChanges =
+  components["schemas"]["MembershipStatusChanges"];
+export type MembershipBenefit = components["schemas"]["MembershipBenefit"];
 
 export type User = components["schemas"]["UserPublic"];
 export type AuthSession = components["schemas"]["SessionPublic"];
@@ -144,10 +157,13 @@ export const sensorOptions = {
   retry: false,
 };
 
-export function analyzeImage(image: File): Promise<AnprResult> {
+export function analyzeImage(
+  image: File,
+  signal?: AbortSignal,
+): Promise<AnprResult> {
   const form = new FormData();
   form.append("image", image);
-  return request("/api/anpr", { method: "POST", body: form });
+  return request("/api/anpr", { method: "POST", body: form, signal });
 }
 
 export function simulateVehicle(): Promise<SensorStatus> {

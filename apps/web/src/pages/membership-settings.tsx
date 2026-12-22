@@ -26,13 +26,10 @@ import {
   type MembershipConfigurationChanges,
   type MembershipSettings,
 } from "@/lib/api";
-import { formatRupiah } from "@/lib/format";
-
-function benefitLabel(terms: MembershipConfigurationInput) {
-  return terms.benefit_type === "free"
-    ? "Free parking"
-    : `${terms.benefit_type === "fixed" ? formatRupiah(terms.benefit_value!) : `${terms.benefit_value}%`} off per visit`;
-}
+import {
+  formatMembershipBenefit as benefitLabel,
+  formatRupiah,
+} from "@/lib/format";
 
 function MembershipForm({
   configuration,

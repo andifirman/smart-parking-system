@@ -33,6 +33,13 @@ const PricingPage = React.lazy(() =>
   import("@/pages/pricing").then((module) => ({ default: module.PricingPage })),
 );
 
+// eslint-disable-next-line react-refresh/only-export-components -- Route binding belongs to this entry point.
+const MembershipsPage = React.lazy(() =>
+  import("@/pages/memberships").then((module) => ({
+    default: module.MembershipsPage,
+  })),
+);
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false } },
 });
@@ -55,6 +62,17 @@ const inspectionRoute = createRoute({
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     inspectionRoute,
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/memberships",
+      component: () => (
+        <ProtectedPage>
+          <React.Suspense fallback={<p role="status">Loading memberships…</p>}>
+            <MembershipsPage />
+          </React.Suspense>
+        </ProtectedPage>
+      ),
+    }),
     createRoute({
       getParentRoute: () => rootRoute,
       path: "/pricing",

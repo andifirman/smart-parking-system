@@ -25,6 +25,8 @@ from apps.api.app.models.auth import User
 from apps.api.app.routers.auth import router as auth_router
 from apps.api.app.routers.vehicles import router as vehicles_router
 from apps.api.app.routers.pricing import router as pricing_router
+from apps.api.app.routers.memberships import router as memberships_router
+from apps.api.app.routers.visits import router as visits_router
 from apps.api.app.schemas.auth import Liveness
 from apps.api.app.services.sensor_service import SensorService
 from apps.api.app.schemas.responses import AnprResult, HealthDegraded, HealthReady, SensorStatus
@@ -67,6 +69,8 @@ app = FastAPI(title="Smart Parking System", version="0.1.0", lifespan=lifespan,
 app.include_router(auth_router)
 app.include_router(vehicles_router)
 app.include_router(pricing_router)
+app.include_router(memberships_router)
+app.include_router(visits_router)
 
 
 @app.middleware("http")
@@ -84,7 +88,7 @@ async def request_security(request: Request, call_next):
 
 @app.exception_handler(SQLAlchemyError)
 async def database_unavailable(_request: Request, _exc: SQLAlchemyError):
-    return JSONResponse({"detail": "Account service is unavailable. Please try again."}, status_code=503)
+    return JSONResponse({"detail": "Database service is unavailable. Please try again."}, status_code=503)
 
 
 @app.get("/health/live", response_model=Liveness)
@@ -136,6 +140,7 @@ def get_anpr_service() -> "AnprService":
 @app.get("/users", include_in_schema=False)
 @app.get("/vehicles", include_in_schema=False)
 @app.get("/pricing", include_in_schema=False)
+@app.get("/memberships", include_in_schema=False)
 def index() -> FileResponse:
     if not (WEB_ROOT / "index.html").is_file():
         raise HTTPException(status_code=503, detail="Frontend not built. Run npm run build, or use npm run dev.")

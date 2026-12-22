@@ -8,11 +8,13 @@ web
 
 ## Users
 
-Developers and parking operators inspecting vehicle plate recognition locally.
+Parking operators, administrators and developers using the local web application.
 
 ## Product Purpose
 
-Capture or upload a vehicle image and review plate text with visual evidence.
+Today staff can inspect plates, manage vehicle records, configure rates and
+record membership payments. The next milestone connects verified plates to
+parking visits with a clear record of arrival, charges and departure.
 
 ## Operating Context
 
@@ -35,7 +37,26 @@ Admins manage named flat or configurable minute/hour block rates in Pricing and
 select one default for all vehicles. Earlier terms and actors remain in history.
 Pricing also includes one shared membership fee, fixed-day period and Free,
 fixed-amount or integer-percentage benefit, with versioned settings history.
-Visit billing, membership enrollment/renewal and payments are still pending.
+Staff enroll and renew one membership per plate with full cash confirmation,
+required customer names, Jakarta validity dates and immutable payment history.
+Admins suspend/resume with recorded actor and optional reason. Browser retries
+retain payment references within a session; API idempotency prevents duplicates.
+Parking visits, parking billing and parking payments are still pending.
+The webcam demo now has explicit Entry/Exit capture modes, local plate selection,
+correction and manual fallback. These prepare a plate only; they do not record a
+visit or departure. Mode changes discard prior results and disarm the sensor.
+
+## Planned Parking Operations
+
+The [product requirements](docs/product/PRD.md) and
+[architecture specification](docs/architecture/ARCHITECTURE.md) describe the
+target. Keep Inspection available for diagnostics. The software MVP uses one
+webcam, explicit direction and simulated passage. Confirmed entry starts billing
+and fixes the rate and membership benefit. Checkout freezes the amount. Settle
+Rp0 automatically or have staff confirm full cash payment. Keep the visit open
+until confirmed departure. Operators resolve supported exceptions, with admin
+escalation for unresolved cases. Retain selected evidence under access controls
+and configurable cleanup (30 days by default).
 
 ## Primary Workflow
 
@@ -43,7 +64,7 @@ Camera and sensor operation leads the interface. Image upload is the secondary
 source. Keep the camera and capture action immediately visible, with the latest
 plate and evidence beside the viewer when space allows. The user rejected the
 previous stack of rounded dashboard cards and repetitive explanatory copy.
-A left sidebar provides Inspection, Vehicles, admin-only Pricing and Users, Account, and Sign out on
+A left sidebar provides Inspection, Vehicles, Memberships, admin-only Pricing and Users, Account, and Sign out on
 desktop. Below 1024px, a Menu button opens the same navigation in a drawer.
 
 ## Brand Commitments

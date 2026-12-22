@@ -482,7 +482,9 @@
       "Do keep the camera, next capture action, and latest answer visible in the available space.",
       "Do contain evidence without distorting its aspect ratio and keep status and plate text before the captured frame.",
       "Do give live labels an opaque backing and pair semantic colors with written status.",
-      "Do preserve keyboard focus, native file selection, explicit error states, and reduced-motion behavior."
+      "Do preserve keyboard focus, native file selection, explicit error states, and reduced-motion behavior.",
+      "Do keep Memberships in the staff navigation, show fee and inclusive dates before cash confirmation, and retain line-tab payment/status history with Jakarta payment-date filters and explicit uncertain-save recovery.",
+      "Do use explicit Entry/Exit camera modes, keep original recognition alongside the local plate-review form, and clear drafts and stale analysis when direction or source changes. A prepared plate does not imply a saved visit or departure."
     ],
     "donts": [
       "Don't restore the rejected sage dashboard or nested stacks of rounded cards.",

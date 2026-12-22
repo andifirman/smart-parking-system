@@ -25,6 +25,13 @@ scale contrast and precise ruled information density are carried into the result
 column; decorative specimen controls, dense commercial mosaics, airport bands,
 mascots, paper props, and maps were declined because they do not improve this task.
 
+The approved webcam demo adds an explicit Entry/Exit mode above the viewer and a
+ruled local plate-review form before captured evidence. Preserve the original
+recognized text/crop/status after corrections. Allow manual plates without a
+camera or models, and selection when multiple plates are detected. Mode changes
+clear the draft/result, cancel pending work and disarm the sensor while retaining
+the live preview. No parking visit, billing or departure is saved in this task.
+
 Only actual returned model/sensor data is displayed. No invented events, capacity,
-metrics, lane identities, devices, timestamps, or gate authorization. No new chart,
+metrics, physical lane identities, devices, timestamps, or gate authorization. No new chart,
 animation library, images, or product capabilities.

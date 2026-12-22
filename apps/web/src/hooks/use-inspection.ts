@@ -3,45 +3,84 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { analyzeImage, sensorOptions, simulateVehicle } from "@/lib/api";
 import type { SensorStatus } from "@/lib/api";
 
+export type CaptureDirection = "entry" | "exit";
+
 export function useInspection() {
   const busy = useRef(false);
   const mounted = useRef(false);
+  const generation = useRef(0);
+  const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      generation.current += 1;
+      activeRequest.current?.abort();
     };
   }, []);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState("");
+  const [direction, setDirection] = useState<CaptureDirection | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [inputFile, setInputFile] = useState<File | null>(null);
-  const mutation = useMutation({ mutationFn: analyzeImage, retry: false });
-  const { mutateAsync } = mutation;
+  const mutation = useMutation({
+    mutationFn: ({ file, signal }: { file: File; signal: AbortSignal }) =>
+      analyzeImage(file, signal),
+    retry: false,
+  });
+  const { mutateAsync, reset: resetMutation } = mutation;
+
+  const reset = useCallback(() => {
+    generation.current += 1;
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    busy.current = false;
+    setPending(false);
+    setError(null);
+    setSource("");
+    setDirection(null);
+    setInputFile(null);
+    setAttempt((value) => value + 1);
+    resetMutation();
+  }, [resetMutation]);
 
   const analyze = useCallback(
-    async (input: File | (() => Promise<File>), label: string) => {
+    async (
+      input: File | (() => Promise<File>),
+      label: string,
+      captureDirection: CaptureDirection | null = null,
+    ) => {
       // Reserve before camera encoding so two triggers cannot submit the same frame.
       if (!mounted.current || busy.current) return;
       busy.current = true;
+      const currentGeneration = ++generation.current;
+      const controller = new AbortController();
+      activeRequest.current = controller;
+      setAttempt((value) => value + 1);
       setPending(true);
       setError(null);
       setSource(label);
+      setDirection(captureDirection);
       try {
         const file = typeof input === "function" ? await input() : input;
-        if (!mounted.current) return;
+        if (!mounted.current || currentGeneration !== generation.current)
+          return;
         setInputFile(file);
-        await mutateAsync(file);
+        await mutateAsync({ file, signal: controller.signal });
       } catch (cause) {
-        if (mounted.current)
+        if (mounted.current && currentGeneration === generation.current)
           setError(
             cause instanceof Error
               ? cause.message
               : "Analysis failed. Please try again.",
           );
       } finally {
-        busy.current = false;
-        if (mounted.current) setPending(false);
+        if (currentGeneration === generation.current) {
+          busy.current = false;
+          activeRequest.current = null;
+          if (mounted.current) setPending(false);
+        }
       }
     },
     [mutateAsync],
@@ -49,6 +88,9 @@ export function useInspection() {
 
   return {
     analyze,
+    reset,
+    direction,
+    attempt,
     pending,
     error,
     source,

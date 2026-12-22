@@ -7,8 +7,15 @@ Email/password access is invitation only, with admin and operator roles stored i
 PostgreSQL. Staff can register vehicles, search plates and customer names, and
 review audited corrections. Admins can manage flat or duration-based parking
 rates and select one default, plus a shared membership fee, day-based period and
-parking benefit. Parking visits, billing integration, membership enrollment, vehicle
-authorization, RTSP, and barrier control remain future work.
+parking benefit. Staff can enroll and renew memberships with full cash recording,
+validity dates, suspension and payment history. The API stores parking visits
+and their transition history. Operational entry, billing integration, RTSP
+and barrier control remain future work.
+
+The [product requirements](docs/product/PRD.md) distinguish today's features
+from the software MVP and its acceptance criteria. The proposed
+[architecture specification](docs/architecture/ARCHITECTURE.md) covers the visit
+lifecycle, transaction boundaries, lane safety and deployment stages.
 
 ## Monorepo
 
@@ -96,7 +103,8 @@ and email changes are unavailable. Account actions preserve recognition semantic
 `ACCEPT` still never authorizes vehicle entry.
 
 Users can change their own password from **Account** in the sidebar. On smaller
-screens, open **Menu** to reach Inspection, Vehicles, Account, Sign out, and admin-only Users. Password
+screens, open **Menu** to reach Inspection, Vehicles, Memberships, Account, Sign out,
+and admin-only Pricing and Users. Password
 changes and completed resets revoke every session for the account. Deactivation
 and role changes also revoke sessions immediately. If the only admin loses their
 password, a trusted server operator can recover an existing active account:
@@ -133,9 +141,22 @@ liveness endpoint is `/health/live`. Interactive API docs are disabled in
 production. There is no authentication bypass flag.
 
 Apply migrations explicitly before starting upgraded code. Back up PostgreSQL
-before upgrades. Migrations add account, vehicle, pricing, and membership-setting tables. Downgrading
-a migration drops its tables and their data; restore a backup when rolling back
-populated tables. Model files, images, and recognition algorithms are unaffected.
+before upgrades. Downgrading a migration can drop its tables and their data.
+Restore a verified backup when rolling back populated tables.
+
+### Parking visits
+
+Migration `649967aceb26` adds visits and their event history after the membership
+migration. It refuses to downgrade once visits exist. Signed-in staff can read a
+visit at `GET /api/visits/{visit_id}`. Visits survive logout and session expiry.
+
+The internal [visit service](apps/api/app/services/visit_service.py) applies the
+[seven transitions](docs/architecture/ARCHITECTURE.md#command-contract) in the
+caller's transaction. A retry must reuse the same staff identity, request ID
+and command data, including the original occurrence time. It returns the
+original event even if the visit has advanced. Only one open visit can reserve
+a normalized plate or a linked vehicle. Inspection remains diagnostic and
+there is no public endpoint for assigning a visit state.
 
 ### Parking pricing
 
@@ -149,7 +170,7 @@ Amounts are whole, nonnegative rupiah. Duration rules use a positive whole numbe
 of minutes or hours. Each started block is charged in full, with at least one
 block for a recorded visit: Rp5,000 per 6 hours costs Rp5,000 at exactly 6 hours
 and Rp10,000 immediately afterward. Flat rates charge once regardless of duration.
-The backend calculation is ready; visit creation and checkout are separate tasks.
+The backend calculation is ready. Entry-time pricing and checkout integration are pending.
 
 **History** retains each version's terms, actor and time, including default
 selections. Updates reject stale versions; concurrent default selection cannot
@@ -173,9 +194,51 @@ For example, Rp10,001 less 10% becomes Rp9,001. A Free benefit returns Rp0.
 
 Each change preserves its fee, duration, benefit, staff member and timestamp in
 **View membership history**. Stale saves are rejected with a reload action.
-Enrollment, renewal, eligibility dates/status and cash recording are separate
-tasks. Those workflows must save the terms applicable to each payment/entry;
-this configuration screen alone does not activate memberships or process payments.
+Use **Memberships** to enroll or renew a vehicle. This configuration screen alone
+does not activate memberships or record payments. Enrollment and renewal save
+their purchased fee, period and benefit; parking-entry snapshots remain future work.
+
+### Membership enrollment and renewal
+
+Both staff roles can open **Memberships** (`/memberships`), find a plate and
+review its current status, fee and proposed period. Enrollment requires a customer
+name. Existing vehicle records are reused; a new plate and its name are registered
+atomically with enrollment. A vehicle has one membership record, with renewals
+recorded against the same identity. Member vehicle names cannot be cleared.
+
+For a positive fee, confirm that the full displayed amount was received in cash,
+then select **Record enrollment** or **Record renewal**. Amounts, payment method,
+dates and actor are not editable. There are no partial payments. A zero fee uses
+**No payment required** and records the membership period without a cash receipt.
+No membership becomes eligible through an unpaid draft.
+
+Payment date counts as day one. New or expired periods begin on the payment date;
+renewing a still-valid period adds the configured days after its existing expiry.
+The last day remains valid until midnight in **Asia/Jakarta**, regardless of the
+staff browser's timezone. A changed price, vehicle, membership or Jakarta day
+requires refreshed details before a new payment can be saved. Fees/durations in
+existing receipts are preserved. Eligibility lookup uses current shared benefits
+for new entries; parking visits must later retain their entry-time benefit snapshot.
+
+Admins can **Suspend membership** or **Resume membership**, optionally recording
+a reason, with confirmation. Suspension stops benefits without pausing expiry;
+renewal does not remove suspension. Resuming an expired record does not extend it.
+Staff can search/filter memberships, filter immutable payment history by
+inclusive Jakarta payment dates, and review actor/reason status history.
+Missing, expired or suspended membership receives
+regular parking pricing. There is no payment editing, deletion or refund workflow.
+
+Each payment has a unique retry reference. If the response is lost, use **Retry
+payment save** without collecting cash again. The exact attempt survives a refresh
+in the same browser tab and session; the API returns the existing receipt rather
+than recording another payment. Signing out clears private pending data. If the
+tab is closed or the session changes after an uncertain save, review payment
+history before submitting another transaction. Browser site storage must be
+available before payment submission. A receipt appears only after database commit.
+
+Run `uv sync --locked` and `uv run alembic upgrade head` when upgrading. The
+membership migration adds tables without changing existing vehicles, pricing or
+accounts. IANA timezone data is an explicit runtime dependency for Windows support.
 
 ## Develop and run
 
@@ -271,6 +334,8 @@ Only promote a model after evaluating its camera and legacy held-out sets.
 
 The API reports degraded health while models are unavailable. Upload size/type
 checks run before inference, and decoded images are processed in memory.
+Multipart uploads may use temporary storage. Inspection does not retain a
+parking evidence history.
 The service loads models lazily, prevents duplicate concurrent initialization,
 and serializes inference without blocking sensor polling.
 
@@ -281,11 +346,25 @@ CUDA when available, otherwise CPU; this migration does not change model logic.
 
 ## Camera and Arduino trigger
 
-The workspace opens on the **Camera** tab. Choose **Start camera** and grant
-browser permission, then use **Capture & analyze** manually or **Arm sensor** for
-vehicle triggers. **Stop camera** and switching to **Upload image** both release
-the camera and disarm the sensor. The latest plate and evidence appear alongside
-the viewer on wider screens, or immediately below it on a phone.
+The workspace opens on the **Camera** tab in **Entry** mode. Choose **Entry** or
+**Exit** explicitly, then **Start camera** and grant browser permission. Use
+**Capture & analyze** with your built-in webcam; no Arduino is required for this
+demo. The selected direction stays attached to that capture. Switching direction
+keeps the preview running, disarms the sensor and clears prior results/drafts;
+pending analysis is cancelled and late responses are ignored.
+
+Review the returned plate, correct it if necessary, or type a plate manually even
+when the camera or recognition service is unavailable. A single detected plate
+prefills the field; multiple detections require selection or manual input.
+**Use entry plate** / **Use exit plate** prepares the normalized plate locally.
+This step does not save a visit, start billing, find an open visit or record exit.
+Prepared plates are cleared on a new capture, source/direction change, navigation
+or session loss. Original recognition evidence is retained alongside corrections.
+
+The optional **Arm sensor** prototype still supports vehicle triggers. **Stop
+camera** and switching to **Upload image** both release the camera, cancel analysis
+and disarm the sensor. The latest plate and evidence appear alongside the viewer
+on wider screens, or immediately below it on a phone.
 
 For saved images, choose **Upload image**, select a file, and choose **Analyze
 plate**. The selected upload remains available when switching source tabs.

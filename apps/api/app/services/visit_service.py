@@ -1,0 +1,128 @@
+"""Persist verified parking commands inside the caller's business transaction.
+
+Only domain handlers may issue these commands after checking passage, checkout
+or payment evidence. Do not expose a generic state mutation route.
+"""
+
+from hashlib import sha256
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from apps.api.app.models.auth import User
+from apps.api.app.models.vehicle import Vehicle
+from apps.api.app.models.visit import ParkingVisit, VisitEvent, VisitState
+from apps.api.app.schemas.vehicle import VehicleInput
+from apps.api.app.schemas.visit import AuthorizeEntry, VisitCommand
+from apps.api.app.services.pricing_service import current_default
+from apps.api.app.services.vehicle_service import lock_plate, register_vehicle
+
+TRANSITIONS = {
+    "authorize_entry": (None, VisitState.PENDING_ENTRY),
+    "confirm_entry": (VisitState.PENDING_ENTRY, VisitState.ACTIVE),
+    "cancel_entry": (VisitState.PENDING_ENTRY, VisitState.CANCELLED),
+    "confirm_checkout": (VisitState.ACTIVE, VisitState.CHECKOUT_PENDING),
+    "cancel_checkout": (VisitState.CHECKOUT_PENDING, VisitState.ACTIVE),
+    "settle_checkout": (VisitState.CHECKOUT_PENDING, VisitState.AWAITING_DEPARTURE),
+    "confirm_departure": (VisitState.AWAITING_DEPARTURE, VisitState.COMPLETED),
+}
+
+
+def _vehicle_for_plate(db: Session, plate: str) -> Vehicle | None:
+    lock_plate(db, plate)
+    return db.scalar(select(Vehicle).where(Vehicle.plate == plate).with_for_update())
+
+
+def apply_command(
+    db: Session, body: AuthorizeEntry | VisitCommand, actor: User
+) -> VisitEvent:
+    if not actor.active or actor.role not in ("admin", "operator"):
+        raise HTTPException(403, "Active staff access required.")
+
+    # Serialize even the first use of a reference, before a visit exists.
+    db.execute(
+        select(func.pg_advisory_xact_lock(2, func.hashtext(str(body.request_id))))
+    )
+    fingerprint = sha256(body.model_dump_json().encode()).hexdigest()
+    previous = db.get(VisitEvent, body.request_id)
+    if previous:
+        if previous.actor_id != actor.id or previous.request_hash != fingerprint:
+            raise HTTPException(
+                409, "This reference belongs to another parking command."
+            )
+        return previous
+
+    before, after = TRANSITIONS[body.command]
+    if body.occurred_at > db.scalar(select(func.clock_timestamp())):
+        raise HTTPException(409, "Parking events cannot occur in the future.")
+    if isinstance(body, AuthorizeEntry):
+        current_default(db, required=True)
+        vehicle = _vehicle_for_plate(db, body.plate)
+        visit = ParkingVisit(
+            attempt_id=body.attempt_id,
+            lane=body.lane,
+            plate=body.plate,
+            vehicle_id=vehicle.id if vehicle else None,
+            version=1,
+        )
+        db.add(visit)
+    else:
+        visit = db.get(
+            ParkingVisit, body.visit_id, with_for_update=True, populate_existing=True
+        )
+        if visit is None:
+            raise HTTPException(404, "Parking visit not found.")
+        if visit.state != before or visit.version != body.expected_version:
+            raise HTTPException(409, "Invalid transition or outdated parking visit.")
+        last_time = db.scalar(
+            select(VisitEvent.occurred_at).where(
+                VisitEvent.visit_id == visit.id, VisitEvent.version == visit.version
+            )
+        )
+        if last_time is None or body.occurred_at < last_time:
+            raise HTTPException(409, "Check parking event order before continuing.")
+        if body.command == "confirm_entry":
+            vehicle = _vehicle_for_plate(db, visit.plate)
+            if visit.vehicle_id and (not vehicle or vehicle.id != visit.vehicle_id):
+                raise HTTPException(
+                    409, "Vehicle identity changed. Verify entry again."
+                )
+            if not vehicle:
+                vehicle = register_vehicle(db, VehicleInput(plate=visit.plate), actor)
+            visit.vehicle_id = vehicle.id
+            visit.entered_at = body.occurred_at
+        elif body.command == "confirm_departure":
+            visit.departed_at = body.occurred_at
+        visit.version += 1
+
+    visit.state = after
+    try:
+        db.flush()
+    except IntegrityError as error:
+        if error.orig.diag.constraint_name in {
+            "parking_visits_attempt_id_key",
+            "uq_open_visit_plate",
+            "uq_open_visit_vehicle",
+        }:
+            raise HTTPException(
+                409, "Review the existing parking visit before continuing."
+            ) from error
+        raise
+    event = VisitEvent(
+        request_id=body.request_id,
+        request_hash=fingerprint,
+        visit_id=visit.id,
+        version=visit.version,
+        command=body.command,
+        previous_state=before,
+        state=after,
+        actor_id=actor.id,
+        actor_name=actor.display_name,
+        reason=body.reason,
+        occurred_at=body.occurred_at,
+    )
+    db.add(event)
+    db.flush()
+    return event
