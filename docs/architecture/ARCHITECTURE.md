@@ -8,8 +8,9 @@ ownership of visits. A single transaction can then protect visit state, vehicle
 identity, prices and receipts. Keep camera acquisition, inference, file I/O
 and physical movement outside that transaction.
 
-The [current camera workflow](../product/PRD.md#current-implementation) ends
-at local plate preparation. The [visit service](../../apps/api/app/services/visit_service.py)
+The [current camera workflow](../product/PRD.md#current-implementation) saves
+identification attempts in Parking operations. Inspection stays local to the
+diagnostic workflow. The [visit service](../../apps/api/app/services/visit_service.py)
 implements the transition graph, persistence, concurrency and replay checks.
 Operational handlers must verify the business preconditions below and commit
 their effects in the same transaction. Passage, billing and settlement integrations
@@ -128,7 +129,12 @@ flowchart TD
     Check -->|Unresolved| Hold
 ```
 
-- Reserve the attempt before asynchronous encoding. A busy lane retains its
+- [Parking operations](../../apps/web/src/pages/operations.tsx) reserves an
+  attempt ID before encoding. The capture and review endpoints under
+  `/api/operations/{attempt_id}` bind the actor, direction and expected frame
+  count. [Server decisions](../../apps/api/app/services/operations.py) use
+  recognition results from up to three frames. Only metadata is retained.
+  A busy lane retains its
   current review. Record or signal another arrival separately. Never replay a
   late frame as a fresh arrival. A new attempt cannot inherit an old result.
 - On camera or model failure offer manual identification. An operator may
@@ -352,7 +358,7 @@ describe observable outcomes. These stages order dependencies, not completed wor
 | Stage | Gap to close | Minimum proof before advancing |
 | --- | --- | --- |
 | 1. Visit foundation | Implemented in the API and PostgreSQL | [Visit tests](../../tests/test_visits.py) cover the transition matrix, replay, concurrent writes, migration compatibility and rollback. |
-| 2. Entry | Capture prepares a local plate only | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
+| 2. Entry | Identification is recorded. Admission and passage remain pending. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
 | 3. Checkout | Existing arithmetic has no visit caller | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
 | 4. Settlement and departure | Only membership receipts exist | Race cash submission with cancellation, lose responses, replay Rp0 and independently confirm departure. |
 | 5. Recovery | Unresolved cases and operator intervention | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |

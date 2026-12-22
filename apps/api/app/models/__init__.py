@@ -20,3 +20,4 @@ from apps.api.app.models.visit import (
     ParkingVisit as ParkingVisit,
     VisitEvent as VisitEvent,
 )
+from apps.api.app.models.plate_attempt import PlateAttempt as PlateAttempt

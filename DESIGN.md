@@ -275,7 +275,7 @@ Use the square bordered inspection console and ruled result records for this sur
 
 ### Navigation
 
-Camera is the default source, Upload image the secondary line tab. The selected source uses a thin ink underline rather than a filled segmented pill. Preserve Radix keyboard behavior and visible focus. Switching away from Camera stops the stream and disarms the sensor. Stop camera is an explicitly written control with the same accessible name as its visible label. The desktop sidebar holds identity, Inspection, Vehicles, Memberships, admin-only Pricing and Users, Account, and
+Camera is the default source, Upload image the secondary line tab. The selected source uses a thin ink underline rather than a filled segmented pill. Preserve Radix keyboard behavior and visible focus. Switching away from Camera stops the stream and disarms the sensor. Stop camera is an explicitly written control with the same accessible name as its visible label. The desktop sidebar holds identity, Parking operations, Inspection, Vehicles, Memberships, admin-only Pricing and Users, Account, and
 Sign out. User identity and role sit above the account controls at the bottom.
 Active destinations use a written label, a muted rectangular background, and an
 ink left rule. The workspace header holds the page name and model status. Below

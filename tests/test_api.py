@@ -156,7 +156,7 @@ def test_production_build_is_served_when_available(client):
     built_index = Path(__file__).resolve().parents[1] / "apps/web/dist/index.html"
     if not built_index.is_file():
         pytest.skip("Run npm run build to exercise production frontend serving")
-    for path in ["/login", "/invite", "/reset-password", "/account", "/users"]:
+    for path in ["/login", "/invite", "/reset-password", "/account", "/users", "/operations"]:
         assert client.get(path).status_code == 200
     response = client.get("/")
     assert response.status_code == 200

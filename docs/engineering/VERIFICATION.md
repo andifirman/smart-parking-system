@@ -1,5 +1,25 @@
 # Monorepo migration verification
 
+## PRK-6 · Parking operations and plate review
+
+All 205 Python tests passed with isolated PostgreSQL schemas, including 13
+[operations tests](../../tests/test_operations.py). All 27 web unit tests and
+153 browser cases passed, including 18 [operations cases](../../apps/web/e2e/operations.spec.ts)
+across desktop, a 638px pane and mobile. The production web build, TypeScript,
+ESLint, Ruff, OpenAPI drift and Alembic metadata checks passed.
+
+- Verified retry limits, conflicting reads, stale submissions, simultaneous
+  reviews, session revocation during inference and rollback protection.
+- Exercised keyboard controls, cancellation, a second sensor event, camera
+  cleanup, manual verification, denial and exit holds. Repeated the 39 capture
+  and operations cases after giving two fixture detections distinct IDs.
+- Tested the built client with FastAPI, a temporary PostgreSQL database and
+  synthetic webcam and recognition data. After logout the database retained
+  the original read, corrected entry and manual exit, with no visit created.
+
+The application database was unchanged. Physical cameras, sensor calibration,
+model accuracy and passage control were outside this verification.
+
 ## PRK-5 · Parking visit persistence
 
 A dedicated PostgreSQL database with temporary test schemas passed 192 Python

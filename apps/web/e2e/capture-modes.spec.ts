@@ -167,7 +167,7 @@ test("requires a plate choice for ambiguous recognition and keeps the original e
           anprResult.detections[0],
           {
             ...anprResult.detections[0],
-            index: 1,
+            index: 2,
             plate_text: "D123AA",
             status: "REVIEW",
           },

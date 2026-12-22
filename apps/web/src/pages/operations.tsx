@@ -1,0 +1,352 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, LoaderCircle, ScanLine } from "lucide-react";
+import { AppHeader } from "@/components/app-header";
+import { CameraPanel, SensorStrip } from "@/components/camera-panel";
+import { CapturePlateReview } from "@/components/capture-plate-review";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useCamera } from "@/hooks/use-camera";
+import {
+  useSensorTrigger,
+  type CaptureDirection,
+} from "@/hooks/use-inspection";
+import {
+  healthOptions,
+  request,
+  sensorOptions,
+  type AnprResult,
+  type CaptureResult,
+  type PlateAttempt,
+  type PlateReview,
+} from "@/lib/api";
+
+export function OperationsPage() {
+  const camera = useCamera();
+  const sensor = useQuery(sensorOptions);
+  const health = useQuery(healthOptions);
+  const [direction, setDirection] = useState<CaptureDirection>("entry");
+  const [id, setId] = useState(() => crypto.randomUUID());
+  const [attempt, setAttempt] = useState<PlateAttempt>();
+  const [result, setResult] = useState<AnprResult>();
+  const [editing, setEditing] = useState(false);
+  const [arrival, setArrival] = useState(false);
+  const [pending, setPending] = useState<"capture" | "review" | null>(null);
+  const [error, setError] = useState("");
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  const unavailable = health.isError || health.data?.models_loaded === false;
+  const locked = !!(pending || editing || attempt || error);
+  const resolved =
+    attempt && ["VERIFIED", "DENIED", "HELD"].includes(attempt.status);
+  const ready = attempt?.status === "READY" && !editing;
+  const retry = attempt?.status === "RETRY" && !editing && !arrival && !error;
+  const reads = attempt?.reads ?? [];
+  const choices = [
+    ...new Set(
+      reads
+        .flat()
+        .map((item) => item.plate_text)
+        .filter(Boolean),
+    ),
+  ];
+  const trigger = useSensorTrigger(sensor.data, () => {
+    if (locked || active.current) setArrival(true);
+    else if (camera.phase === "ready" && !unavailable) void submit();
+  });
+
+  function reset() {
+    trigger.disarm();
+    active.current?.abort();
+    active.current = null;
+    setPending(null);
+    setId(crypto.randomUUID());
+    setAttempt(undefined);
+    setResult(undefined);
+    setError("");
+    setArrival(false);
+    setEditing(false);
+  }
+
+  async function submit(review?: PlateReview) {
+    if (active.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
+    setPending(review ? "review" : "capture");
+    setError("");
+    const url = `/api/operations/${id}`;
+    try {
+      if (review) {
+        const saved = await request<PlateAttempt>(`${url}/review`, {
+          method: "POST",
+          signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(review),
+        });
+        if (!signal.aborted) setAttempt(saved);
+      } else {
+        const image = await camera.capture();
+        if (signal.aborted) return;
+        const form = new FormData();
+        form.append("image", image);
+        const params = new URLSearchParams({
+          direction,
+          expected_reads: String(reads.length),
+          same_vehicle: String(retry),
+        });
+        const data = await request<CaptureResult>(`${url}/capture?${params}`, {
+          method: "POST",
+          body: form,
+          signal,
+        });
+        if (!signal.aborted) {
+          setAttempt(data.attempt);
+          setResult(data.result);
+        }
+      }
+    } catch (cause) {
+      if (!signal.aborted)
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Could not save the attempt.",
+        );
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        setPending(null);
+      }
+    }
+  }
+
+  function verify(plate?: string) {
+    void submit({
+      direction,
+      expected_reads: reads.length,
+      decision: plate ? "verified" : "unverifiable",
+      plate,
+    });
+  }
+
+  const label = direction === "entry" ? "Entry" : "Exit";
+  const problem =
+    camera.error || trigger.error || trigger.simulation.error?.message;
+  return (
+    <div className="inspection-app">
+      <AppHeader title="Parking operations">
+        <span className="model-status">
+          {unavailable
+            ? "Recognition unavailable"
+            : health.isPending
+              ? "Connecting…"
+              : "Models ready"}
+        </span>
+      </AppHeader>
+      <main id="main-content" tabIndex={-1} className="inspection-main">
+        <div className="console-layout operations">
+          <section className="capture-workspace" aria-labelledby="lane-title">
+            <div className="source-toolbar">
+              <h1 id="lane-title">{label} lane 1</h1>
+              <span className="text-xs text-muted-foreground">
+                {locked
+                  ? "Finish this vehicle to switch modes"
+                  : "Ready for a vehicle"}
+              </span>
+            </div>
+            <CameraPanel
+              camera={camera}
+              direction={direction}
+              locked={locked}
+              trigger={trigger}
+              changeDirection={(value) => {
+                if (
+                  locked ||
+                  (value !== "entry" && value !== "exit") ||
+                  value === direction
+                )
+                  return;
+                reset();
+                setDirection(value);
+              }}
+              closeCamera={() => {
+                if (pending === "capture") reset();
+                trigger.disarm();
+                camera.stop();
+              }}
+            >
+              {pending === "capture" ? (
+                <Button variant="outline" onClick={reset}>
+                  Cancel capture
+                </Button>
+              ) : !locked || retry ? (
+                <Button
+                  onClick={() => void submit()}
+                  disabled={camera.phase !== "ready" || unavailable}
+                >
+                  <ScanLine data-icon="inline-start" />
+                  {retry ? "Retry same vehicle" : "Capture plate"}
+                </Button>
+              ) : null}
+            </CameraPanel>
+            <SensorStrip
+              sensor={sensor}
+              trigger={trigger}
+              pending={!!pending}
+            />
+            {problem && (
+              <Alert variant="destructive" className="action-alert">
+                <AlertDescription>{problem}</AlertDescription>
+              </Alert>
+            )}
+            {arrival && (
+              <Alert className="action-alert">
+                <AlertTitle>Another vehicle detected</AlertTitle>
+                <AlertDescription>
+                  Finish the current review. Capture the next vehicle
+                  separately.
+                </AlertDescription>
+              </Alert>
+            )}
+            {reads.length > 0 && (
+              <div className="read-history">
+                <h2>Camera reads</h2>
+                {reads.map((frame, index) => (
+                  <div key={index}>
+                    <span>Frame {index + 1}</span>
+                    {frame.length
+                      ? frame.map((item, i) => (
+                          <span key={i}>
+                            <strong>{item.plate_text || "Unreadable"}</strong>{" "}
+                            {item.status} ·{" "}
+                            {(item.ocr_confidence * 100).toFixed(1)}%
+                          </span>
+                        ))
+                      : "No plate detected"}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <aside
+            className="recognition-panel"
+            aria-labelledby="review-title"
+            aria-busy={!!pending}
+          >
+            <div className="recognition-heading">
+              <h2 id="review-title">{label} review</h2>
+              {locked && <span>#{id.slice(0, 8)}</span>}
+            </div>
+            <div className="operation-status" role="status">
+              {pending ? (
+                <span className="flex items-center gap-2">
+                  <LoaderCircle
+                    className="size-4 animate-spin"
+                    aria-hidden="true"
+                  />
+                  {pending === "capture" ? "Reading plate…" : "Saving review…"}
+                </span>
+              ) : attempt?.status === "DENIED" ? (
+                <>
+                  <Badge variant="reject">Entry denied</Badge>Plate could not be
+                  verified.
+                </>
+              ) : attempt?.status === "HELD" ? (
+                <>
+                  <Badge variant="review">Exit on hold</Badge>Investigate this
+                  vehicle before departure.
+                </>
+              ) : ready || attempt?.status === "VERIFIED" ? (
+                <>
+                  <Badge variant="accept">Ready for validation</Badge>
+                  <strong className="plate-number">{attempt?.plate}</strong>
+                  <span>
+                    {attempt?.source} ·{" "}
+                    {ready ? "Automatic read" : "Operator verified"}
+                  </span>
+                </>
+              ) : retry ? (
+                <>
+                  <Badge variant="review">Uncertain read</Badge>Retry only if
+                  the same vehicle is still in view, or verify its plate below.
+                </>
+              ) : locked ? (
+                <>
+                  <Badge variant="review">Verification required</Badge>
+                  {choices.length > 1
+                    ? "Check the vehicle against the camera reads."
+                    : "Confirm the plate directly on the vehicle."}
+                </>
+              ) : unavailable || camera.error ? (
+                "Recognition unavailable. Verify the plate manually."
+              ) : (
+                "Capture a plate with the camera or verify it manually."
+              )}
+            </div>
+            {error && (
+              <Alert variant="destructive" className="action-alert">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            {result && (
+              <figure className="capture-evidence">
+                <img
+                  src={`data:image/jpeg;base64,${result.annotated_image_base64}`}
+                  alt="Captured vehicle with detected plates"
+                />
+                <figcaption>
+                  Frame {reads.length} · {result.processing_ms.toFixed(1)} ms
+                </figcaption>
+              </figure>
+            )}
+            {!resolved && !ready && (
+              <CapturePlateReview
+                key={`${id}:${reads.length}`}
+                direction={direction}
+                result={result}
+                verification={{
+                  onEdit: () => setEditing(true),
+                  onVerify: verify,
+                  disabled: !!pending,
+                  choices,
+                  multiple: reads.some((frame) => frame.length > 1),
+                }}
+              />
+            )}
+            <div className="operation-actions">
+              {ready && (
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  Correct plate
+                </Button>
+              )}
+              {!resolved && !ready && (
+                <Button
+                  variant="ghost"
+                  disabled={!!pending}
+                  onClick={() => verify()}
+                >
+                  {direction === "entry"
+                    ? "Cannot verify · Deny entry"
+                    : "Cannot verify · Hold exit"}
+                </Button>
+              )}
+              {locked && !pending && (
+                <Button
+                  variant={resolved || ready ? "default" : "outline"}
+                  onClick={reset}
+                >
+                  Next vehicle <ArrowRight data-icon="inline-end" />
+                </Button>
+              )}
+            </div>
+            <p className="recognition-note">
+              Plate identification only. Access requires separate validation.
+            </p>
+          </aside>
+        </div>
+      </main>
+    </div>
+  );
+}

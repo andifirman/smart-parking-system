@@ -28,8 +28,8 @@ Image uploads, browser webcam frames, sensor-triggered still captures, recogniti
 confidence and annotated evidence. Preserve the recognition pipeline and serial
 calibration. ACCEPT does not authorize entry. Email/password authentication and
 invitation-only admin/operator accounts use PostgreSQL. Admins share one-time
-invitation and password-reset links manually. No parking sessions, IP-camera
-ingestion, or barrier control is implemented.
+invitation and password-reset links manually. IP-camera ingestion and barrier
+control remain pending.
 Staff can register plates with optional customer names, search vehicle records,
 and view change history. Admin plate corrections require a recorded reason.
 Registration does not authorize entry or create a membership or parking visit.
@@ -41,10 +41,11 @@ Staff enroll and renew one membership per plate with full cash confirmation,
 required customer names, Jakarta validity dates and immutable payment history.
 Admins suspend/resume with recorded actor and optional reason. Browser retries
 retain payment references within a session; API idempotency prevents duplicates.
-Parking visits, parking billing and parking payments are still pending.
-The webcam demo now has explicit Entry/Exit capture modes, local plate selection,
-correction and manual fallback. These prepare a plate only; they do not record a
-visit or departure. Mode changes discard prior results and disarm the sensor.
+The API persists visit transitions independently of login sessions. Parking
+operations records Entry and Exit identification attempts, preserving original
+reads and verified corrections. Another arrival cannot replace a review.
+Inspection retains its separate camera and upload diagnostics. Admission,
+passage, parking billing and parking payments remain pending.
 
 ## Planned Parking Operations
 
@@ -64,7 +65,7 @@ Camera and sensor operation leads the interface. Image upload is the secondary
 source. Keep the camera and capture action immediately visible, with the latest
 plate and evidence beside the viewer when space allows. The user rejected the
 previous stack of rounded dashboard cards and repetitive explanatory copy.
-A left sidebar provides Inspection, Vehicles, Memberships, admin-only Pricing and Users, Account, and Sign out on
+A left sidebar provides Parking operations, Inspection, Vehicles, Memberships, admin-only Pricing and Users, Account, and Sign out on
 desktop. Below 1024px, a Menu button opens the same navigation in a drawer.
 
 ## Brand Commitments

@@ -9,7 +9,8 @@ let stream: MediaStream;
 
 beforeEach(() => {
   stop = vi.fn();
-  stream = { getTracks: () => [{ stop }] } as unknown as MediaStream;
+  const track = { stop };
+  stream = { getTracks: () => [track] } as unknown as MediaStream;
   getUserMedia = vi.fn().mockResolvedValue(stream);
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
@@ -112,4 +113,23 @@ describe("capture", () => {
       "camera is not ready",
     );
   });
+});
+
+it("stops a disconnected feed before another trigger can use the last frame", async () => {
+  let camera!: ReturnType<typeof useCamera>;
+  render(
+    <CameraHarness
+      onCamera={(value) => {
+        camera = value;
+      }}
+    />,
+  );
+  await act(() => camera.start());
+  const track = stream.getTracks()[0];
+  act(() => {
+    track.onended?.call(track, new Event("ended"));
+  });
+  expect(camera.phase).toBe("off");
+  expect(camera.error).toMatch(/disconnected/);
+  await expect(camera.capture()).rejects.toThrow("not ready");
 });

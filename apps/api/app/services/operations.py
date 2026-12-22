@@ -1,0 +1,104 @@
+from uuid import UUID
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from apps.api.app.models.plate_attempt import PlateAttempt
+from apps.api.app.schemas.operations import MAX_READS, Direction, PlateRead, PlateReview
+from apps.api.app.schemas.responses import AnprResult
+from parking_vision.recognition.plates import PLATE_PATTERN, normalize_plate_text
+
+
+def _attempt(
+    db: Session,
+    attempt_id: UUID,
+    actor_id: UUID,
+    direction: Direction,
+    expected_reads: int,
+) -> PlateAttempt:
+    # Serialize the first frame and manual fallback even before the row exists.
+    db.execute(select(func.pg_advisory_xact_lock(3, func.hashtext(str(attempt_id)))))
+    attempt = db.get(PlateAttempt, attempt_id)
+    if attempt is None and expected_reads == 0:
+        attempt = PlateAttempt(
+            id=attempt_id,
+            actor_id=actor_id,
+            direction=direction,
+            lane=f"{direction}-1",
+            reads=[],
+        )
+        db.add(attempt)
+    if (
+        not attempt
+        or attempt.actor_id != actor_id
+        or attempt.direction != direction
+        or len(attempt.reads) != expected_reads
+    ):
+        raise HTTPException(409, "This capture no longer matches the current review.")
+    return attempt
+
+
+def _texts(attempt: PlateAttempt) -> set[str]:
+    return {
+        normalize_plate_text(item["plate_text"])
+        for frame in attempt.reads
+        for item in frame
+        if item["plate_text"]
+    }
+
+
+def record_capture(
+    db: Session,
+    attempt_id: UUID,
+    actor_id: UUID,
+    direction: Direction,
+    expected_reads: int,
+    same_vehicle: bool,
+    result: AnprResult,
+) -> PlateAttempt:
+    attempt = _attempt(db, attempt_id, actor_id, direction, expected_reads)
+    if attempt.status and (attempt.status != "RETRY" or not same_vehicle):
+        raise HTTPException(
+            409, "Retry only while the same vehicle is present and awaiting a read."
+        )
+    frame = [PlateRead.model_validate(item).model_dump() for item in result.detections]
+    attempt.reads = [*attempt.reads, frame]
+    if (
+        len(frame) != result.detection_count
+        or len(frame) > 1
+        or len(_texts(attempt)) > 1
+    ):
+        attempt.status = "REVIEW"
+    elif (
+        frame
+        and frame[0]["status"] == "ACCEPT"
+        and PLATE_PATTERN.fullmatch(frame[0]["plate_text"])
+    ):
+        attempt.plate = frame[0]["plate_text"]
+        attempt.source = "ANPR"
+        attempt.status = "READY"
+    else:
+        attempt.status = "RETRY" if len(attempt.reads) < MAX_READS else "REVIEW"
+    return attempt
+
+
+def review_plate(
+    db: Session, attempt_id: UUID, actor_id: UUID, body: PlateReview
+) -> PlateAttempt:
+    attempt = _attempt(db, attempt_id, actor_id, body.direction, body.expected_reads)
+    if attempt.status in ("VERIFIED", "DENIED", "HELD"):
+        if attempt.plate != body.plate:
+            raise HTTPException(409, "This review has already been resolved.")
+        return attempt
+    attempt.plate = body.plate
+    if body.plate is None:
+        attempt.status = "DENIED" if body.direction == "entry" else "HELD"
+        attempt.source = None
+    else:
+        texts = _texts(attempt)
+        attempt.status = "VERIFIED"
+        attempt.source = (
+            "MANUAL" if not texts else "ANPR" if body.plate in texts else "CORRECTED"
+        )
+    return attempt

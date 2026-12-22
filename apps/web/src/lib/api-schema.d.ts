@@ -358,6 +358,40 @@ export interface paths {
         patch: operations["status_change_api_memberships__member_id__status_patch"];
         trace?: never;
     };
+    "/api/operations/{attempt_id}/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Capture Vehicle */
+        post: operations["capture_vehicle_api_operations__attempt_id__capture_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/{attempt_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Vehicle */
+        post: operations["verify_vehicle_api_operations__attempt_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pricing": {
         parameters: {
             query?: never;
@@ -630,10 +664,46 @@ export interface components {
             /** Processing Ms */
             processing_ms: number;
         };
+        /** AttemptPublic */
+        AttemptPublic: {
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "entry" | "exit";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lane */
+            lane: string;
+            /** Plate */
+            plate: string | null;
+            /** Reads */
+            reads: components["schemas"]["PlateRead"][][];
+            /** Source */
+            source: ("ANPR" | "CORRECTED" | "MANUAL") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "RETRY" | "REVIEW" | "READY" | "VERIFIED" | "DENIED" | "HELD";
+        };
         /** Body_analyze_plate_api_anpr_post */
         Body_analyze_plate_api_anpr_post: {
             /** Image */
             image: string;
+        };
+        /** Body_capture_vehicle_api_operations__attempt_id__capture_post */
+        Body_capture_vehicle_api_operations__attempt_id__capture_post: {
+            /** Image */
+            image: string;
+        };
+        /** CaptureResult */
+        CaptureResult: {
+            attempt: components["schemas"]["AttemptPublic"];
+            result: components["schemas"]["AnprResult"];
         };
         /** ChangePassword */
         ChangePassword: {
@@ -1332,6 +1402,37 @@ export interface components {
              * @enum {string}
              */
             pricing_type: "flat" | "duration";
+        };
+        /** PlateRead */
+        PlateRead: {
+            /** Detection Confidence */
+            detection_confidence: number;
+            /** Ocr Confidence */
+            ocr_confidence: number;
+            /** Plate Text */
+            plate_text: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACCEPT" | "REVIEW" | "REJECT";
+        };
+        /** PlateReview */
+        PlateReview: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "verified" | "unverifiable";
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "entry" | "exit";
+            /** Expected Reads */
+            expected_reads: number;
+            /** Plate */
+            plate?: string | null;
         };
         /** ResetPassword */
         ResetPassword: {
@@ -2288,6 +2389,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MembershipPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_vehicle_api_operations__attempt_id__capture_post: {
+        parameters: {
+            query: {
+                direction: "entry" | "exit";
+                expected_reads: number;
+                same_vehicle?: boolean;
+            };
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_capture_vehicle_api_operations__attempt_id__capture_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_vehicle_api_operations__attempt_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlateReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptPublic"];
                 };
             };
             /** @description Validation Error */

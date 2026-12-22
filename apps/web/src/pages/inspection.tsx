@@ -7,9 +7,7 @@ import {
   CircleCheck,
   ImageUp,
   LoaderCircle,
-  Radio,
   ScanLine,
-  VideoOff,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -29,13 +27,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CameraPanel, SensorStrip } from "@/components/camera-panel";
+import { CapturePlateReview } from "@/components/capture-plate-review";
 import { useCamera } from "@/hooks/use-camera";
 import { useInspection, useSensorTrigger } from "@/hooks/use-inspection";
 import type { CaptureDirection } from "@/hooks/use-inspection";
 import { healthOptions, sensorOptions } from "@/lib/api";
 import type { AnprResult } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 const statusVariant = {
   ACCEPT: "accept",
@@ -43,108 +41,6 @@ const statusVariant = {
   REJECT: "reject",
 } as const;
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
-
-function CapturePlateReview({
-  direction,
-  result,
-}: {
-  direction: CaptureDirection;
-  result: AnprResult | undefined;
-}) {
-  const label = direction === "entry" ? "Entry" : "Exit";
-  const [plate, setPlate] = useState(
-    result?.detections.length === 1 ? result.detections[0].plate_text : "",
-  );
-  const [prepared, setPrepared] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <form
-      className="capture-plate-review"
-      aria-label={`${label} plate review`}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const normalized = plate.toUpperCase().replace(/[\s-]/g, "");
-        if (
-          !/^[A-Za-z0-9\s-]+$/.test(plate) ||
-          !/^[A-Z]{1,3}[0-9]{1,4}[A-Z]{0,3}$/.test(normalized)
-        ) {
-          setError("Enter 1–3 letters, 1–4 digits and up to 3 ending letters.");
-          setPrepared(null);
-          return;
-        }
-        setError(null);
-        setPlate(normalized);
-        setPrepared(normalized);
-      }}
-    >
-      {result && result.detections.length > 1 && (
-        <div className="capture-plate-choices">
-          <p>
-            Multiple plates detected. Choose one or enter the correct plate.
-          </p>
-          {result.detections
-            .filter((item) => item.plate_text)
-            .map((item) => (
-              <Button
-                key={item.index}
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setPlate(item.plate_text);
-                  setPrepared(null);
-                  setError(null);
-                  input.current?.focus();
-                }}
-              >
-                Select {item.plate_text}
-              </Button>
-            ))}
-        </div>
-      )}
-      <FieldGroup>
-        <Field data-invalid={Boolean(error)}>
-          <FieldLabel htmlFor="capture-plate">{label} plate</FieldLabel>
-          <Input
-            ref={input}
-            id="capture-plate"
-            value={plate}
-            maxLength={32}
-            required
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            aria-invalid={Boolean(error)}
-            aria-describedby="capture-plate-help capture-plate-error"
-            onChange={(event) => {
-              setPlate(event.target.value);
-              setPrepared(null);
-              setError(null);
-            }}
-          />
-          <FieldDescription id="capture-plate-help">
-            Correct the recognized plate or type it manually.
-          </FieldDescription>
-          <p id="capture-plate-error" role={error ? "alert" : undefined}>
-            {error}
-          </p>
-        </Field>
-      </FieldGroup>
-      <Button type="submit" variant="outline">
-        Use {direction} plate
-      </Button>
-      {prepared && (
-        <p role="status">
-          {label} plate ready: <strong>{prepared}</strong>
-        </p>
-      )}
-      <p className="capture-preparation-note">
-        Plate review only. No parking visit is recorded.
-      </p>
-    </form>
-  );
-}
 
 function Recognition({
   result,
@@ -258,15 +154,13 @@ function Recognition({
 export function InspectionPage() {
   const health = useQuery(healthOptions);
   const sensor = useQuery(sensorOptions);
+  const camera = useCamera();
   const {
-    videoRef,
     phase: cameraPhase,
-    dimensions: cameraDimensions,
     error: cameraError,
-    start: startCamera,
     stop: stopCamera,
     capture: captureFrame,
-  } = useCamera();
+  } = camera;
   const inspection = useInspection();
   const [sourceMode, setSourceMode] = useState("camera");
   const [direction, setDirection] = useState<CaptureDirection>("entry");
@@ -334,15 +228,6 @@ export function InspectionPage() {
     void analyze(file, file.name);
   };
   const result = inspection.result;
-  const sensorDescription = sensor.isError
-    ? "Sensor unavailable"
-    : !sensor.data
-      ? "Checking sensor…"
-      : sensor.data.connected
-        ? `Connected · ${sensor.data.port}`
-        : sensor.data.enabled
-          ? `Waiting for ${sensor.data.port}`
-          : "Sensor not configured";
   const actionError =
     fileError ||
     inspection.error ||
@@ -430,107 +315,28 @@ export function InspectionPage() {
                 </TabsList>
               </div>
               <TabsContent value="camera" className="source-panel">
-                <div className="capture-direction">
-                  <span id="capture-direction-label">Capture mode</span>
-                  <ToggleGroup
-                    type="single"
-                    variant="outline"
-                    size="lg"
-                    value={direction}
-                    onValueChange={changeDirection}
-                    aria-labelledby="capture-direction-label"
-                  >
-                    <ToggleGroupItem value="entry">Entry</ToggleGroupItem>
-                    <ToggleGroupItem value="exit">Exit</ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
-                <div className="preview-stage">
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className={cn(
-                      "camera-preview",
-                      cameraPhase !== "ready" && "hidden",
-                    )}
-                    aria-label="Live camera preview"
-                  />
-                  {cameraPhase !== "ready" && (
-                    <Empty className="feed-empty">
-                      <EmptyHeader>
-                        {cameraPhase === "starting" ? (
-                          <LoaderCircle
-                            className="feed-icon animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <VideoOff className="feed-icon" aria-hidden="true" />
-                        )}
-                        <EmptyTitle>
-                          {cameraPhase === "starting"
-                            ? "Waiting for camera permission…"
-                            : "Camera is off"}
-                        </EmptyTitle>
-                      </EmptyHeader>
-                    </Empty>
-                  )}
-                  {cameraPhase === "ready" && (
-                    <div className="feed-status">
-                      <span className="live-indicator" />
-                      Camera live
-                      <span className="feed-dimensions">
-                        {cameraDimensions}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="capture-controls">
-                  <div className="capture-actions">
-                    {cameraPhase === "ready" ? (
-                      <Button variant="outline" onClick={closeCamera}>
-                        Stop camera
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        onClick={() => void startCamera()}
-                        disabled={cameraPhase === "starting"}
-                      >
-                        <Camera data-icon="inline-start" />
-                        Start camera
-                      </Button>
-                    )}
-                    <Button
-                      onClick={capture}
-                      disabled={cameraPhase !== "ready" || inspection.pending}
-                    >
-                      {inspection.pending ? (
-                        <LoaderCircle
-                          data-icon="inline-start"
-                          className="animate-spin"
-                        />
-                      ) : (
-                        <ScanLine data-icon="inline-start" />
-                      )}
-                      Capture & analyze
-                    </Button>
-                  </div>
+                <CameraPanel
+                  camera={camera}
+                  direction={direction}
+                  changeDirection={changeDirection}
+                  closeCamera={closeCamera}
+                  trigger={trigger}
+                >
                   <Button
-                    variant="outline"
-                    disabled={cameraPhase !== "ready" || trigger.arming}
-                    onClick={() =>
-                      trigger.armed ? trigger.disarm() : void trigger.arm()
-                    }
+                    onClick={capture}
+                    disabled={cameraPhase !== "ready" || inspection.pending}
                   >
-                    <Radio data-icon="inline-start" />
-                    {trigger.arming
-                      ? "Arming…"
-                      : trigger.armed
-                        ? "Disarm sensor"
-                        : "Arm sensor"}
+                    {inspection.pending ? (
+                      <LoaderCircle
+                        data-icon="inline-start"
+                        className="animate-spin"
+                      />
+                    ) : (
+                      <ScanLine data-icon="inline-start" />
+                    )}
+                    Capture & analyze
                   </Button>
-                </div>
+                </CameraPanel>
               </TabsContent>
               <TabsContent value="upload" className="source-panel" forceMount>
                 <div className="preview-stage upload-stage">
@@ -594,46 +400,11 @@ export function InspectionPage() {
                 </form>
               </TabsContent>
             </Tabs>
-            <div className="sensor-strip">
-              <div className="sensor-reading">
-                <Radio
-                  className={cn(
-                    "size-3.5",
-                    sensor.data?.connected
-                      ? "text-success"
-                      : "text-muted-foreground",
-                  )}
-                  aria-hidden="true"
-                />
-                <span>{sensorDescription}</span>
-                {sensor.data?.enabled && sensor.data.distance_cm != null && (
-                  <span className="sensor-distance">
-                    {sensor.data.distance_cm.toFixed(1)} cm
-                  </span>
-                )}
-              </div>
-              {trigger.armed ? (
-                <div className="sensor-actions">
-                  <span className="armed-label">Armed</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={
-                      inspection.pending || trigger.simulation.isPending
-                    }
-                    onClick={() => trigger.simulation.mutate()}
-                  >
-                    Simulate vehicle
-                  </Button>
-                </div>
-              ) : (
-                <span className="sensor-hint">
-                  {sensor.data?.last_error
-                    ? "Check USB and port settings."
-                    : "Sensor disarmed"}
-                </span>
-              )}
-            </div>
+            <SensorStrip
+              sensor={sensor}
+              trigger={trigger}
+              pending={inspection.pending}
+            />
             {actionError && (
               <Alert variant="destructive" className="action-alert">
                 <AlertTitle>Action could not be completed</AlertTitle>

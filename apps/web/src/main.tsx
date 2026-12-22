@@ -11,6 +11,7 @@ import {
 import { AuthProvider } from "@/components/auth-provider";
 import { ProtectedPage } from "@/components/protected-page";
 import { AccountPage, InvitationPage, LoginPage } from "@/pages/auth";
+import { OperationsPage } from "@/pages/operations";
 import { InspectionPage } from "@/pages/inspection";
 import "@fontsource-variable/public-sans";
 import "@fontsource-variable/jetbrains-mono";
@@ -62,6 +63,15 @@ const inspectionRoute = createRoute({
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     inspectionRoute,
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/operations",
+      component: () => (
+        <ProtectedPage>
+          <OperationsPage />
+        </ProtectedPage>
+      ),
+    }),
     createRoute({
       getParentRoute: () => rootRoute,
       path: "/memberships",

@@ -58,6 +58,15 @@ export function useCamera() {
         return;
       }
       streamRef.current = stream;
+      for (const track of stream.getTracks()) {
+        track.onended = () => {
+          if (currentGeneration !== generation.current) return;
+          stop();
+          setError(
+            "Camera disconnected. Reconnect it or verify the plate manually.",
+          );
+        };
+      }
       const video = videoRef.current;
       video.srcObject = stream;
       await video.play();
@@ -78,13 +87,13 @@ export function useCamera() {
     } finally {
       if (currentGeneration === generation.current) starting.current = false;
     }
-  }, [release]);
+  }, [release, stop]);
 
   const capture = useCallback((): Promise<File> => {
     const video = videoRef.current;
     if (
       !video ||
-      !streamRef.current ||
+      !streamRef.current?.active ||
       !video.videoWidth ||
       !video.videoHeight
     ) {

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import {
   CarFront,
+  Waypoints,
   Banknote,
   BadgeCheck,
   LogOut,
@@ -28,6 +29,15 @@ export function AppNavigation({ onNavigate }: { onNavigate?: () => void }) {
         <span>Smart Parking</span>
       </Link>
       <nav aria-label="Workspace navigation" className="sidebar-links">
+        <Link
+          to="/operations"
+          className="sidebar-link"
+          activeProps={{ "aria-current": "page" }}
+          onClick={onNavigate}
+        >
+          <Waypoints aria-hidden="true" />
+          Parking operations
+        </Link>
         <Link
           to="/"
           className="sidebar-link"

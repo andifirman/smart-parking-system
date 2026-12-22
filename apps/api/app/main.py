@@ -8,8 +8,9 @@ from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
+from uuid import UUID
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -19,8 +20,8 @@ from starlette.concurrency import run_in_threadpool
 from dotenv import load_dotenv
 
 from apps.api.app.core.config import get_settings
-from apps.api.app.core.security import current_identity
-from apps.api.app.db.session import engine_for
+from apps.api.app.core.security import Identity, current_identity
+from apps.api.app.db.session import engine_for, get_db
 from apps.api.app.models.auth import User
 from apps.api.app.routers.auth import router as auth_router
 from apps.api.app.routers.vehicles import router as vehicles_router
@@ -28,6 +29,8 @@ from apps.api.app.routers.pricing import router as pricing_router
 from apps.api.app.routers.memberships import router as memberships_router
 from apps.api.app.routers.visits import router as visits_router
 from apps.api.app.schemas.auth import Liveness
+from apps.api.app.schemas.operations import MAX_READS, AttemptPublic, CaptureResult, Direction, PlateReview
+from apps.api.app.services.operations import record_capture, review_plate
 from apps.api.app.services.sensor_service import SensorService
 from apps.api.app.schemas.responses import AnprResult, HealthDegraded, HealthReady, SensorStatus
 
@@ -140,6 +143,7 @@ def get_anpr_service() -> "AnprService":
 @app.get("/users", include_in_schema=False)
 @app.get("/vehicles", include_in_schema=False)
 @app.get("/pricing", include_in_schema=False)
+@app.get("/operations", include_in_schema=False)
 @app.get("/memberships", include_in_schema=False)
 def index() -> FileResponse:
     if not (WEB_ROOT / "index.html").is_file():
@@ -179,6 +183,39 @@ async def analyze_plate(image: UploadFile = File(...)) -> dict[str, object]:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/operations/{attempt_id}/capture", dependencies=[Depends(current_identity)])
+def capture_vehicle(
+    attempt_id: UUID,
+    direction: Direction,
+    expected_reads: int = Query(ge=0, lt=MAX_READS),
+    same_vehicle: bool = False,
+    raw: dict = Depends(analyze_plate),
+    # Recheck the session after potentially slow recognition.
+    identity: Identity = Depends(current_identity, use_cache=False),
+    db: Session = Depends(get_db),
+) -> CaptureResult:
+    result = AnprResult.model_validate(raw)
+    attempt = record_capture(
+        db, attempt_id, identity.user.id, direction, expected_reads, same_vehicle, result
+    )
+    response = CaptureResult(attempt=attempt, result=result)
+    db.commit()
+    return response
+
+
+@app.post("/api/operations/{attempt_id}/review")
+def verify_vehicle(
+    attempt_id: UUID,
+    body: PlateReview,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> AttemptPublic:
+    attempt = review_plate(db, attempt_id, identity.user.id, body)
+    response = AttemptPublic.model_validate(attempt)
+    db.commit()
+    return response
 
 
 @app.get("/api/sensor/status", response_model=SensorStatus, dependencies=[Depends(current_identity)])

@@ -344,7 +344,32 @@ and serializes inference without blocking sensor polling.
 and require calibration against representative validation data. Inference uses
 CUDA when available, otherwise CPU; this migration does not change model logic.
 
-## Camera and Arduino trigger
+## Parking operations
+
+After `uv run alembic upgrade head`, open **Parking operations** (`/operations`)
+as an operator or admin. Choose **Entry** or **Exit** before capture. Start
+the camera and use **Capture plate**, or arm the sensor. A single valid
+`ACCEPT` with no conflicting read is ready for validation. **Correct plate**
+lets staff verify a different reading against the vehicle.
+
+For an uncertain read, use **Retry same vehicle** only while that vehicle is
+still present. The limit is three frames per attempt. Multiple plates,
+conflicting results and exhausted retries require operator verification.
+If the camera or model fails, type the plate and choose **Verify plate**.
+If you cannot verify it, deny entry or put the exit on hold.
+
+An additional sensor event signals another arrival while preserving the
+review. Use **Next vehicle** to clear the workspace and disarm the sensor.
+Unsaved edits are cleared on navigation or session loss. PostgreSQL stores
+the operator, lane, direction, original recognition text, decisions and
+confidence values, plus the final plate and its source (`ANPR`, `MANUAL` or
+`CORRECTED`) when identified. Frames stay out of the database. Rolling back
+migration `c590183ce0c5` with saved attempts requires restoring a backup.
+
+This step identifies vehicles only. It does not create a visit, authorize
+access, open a barrier or start billing.
+
+## Inspection camera and Arduino trigger
 
 The workspace opens on the **Camera** tab in **Entry** mode. Choose **Entry** or
 **Exit** explicitly, then **Start camera** and grant browser permission. Use

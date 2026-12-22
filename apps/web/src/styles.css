@@ -848,3 +848,34 @@
   .vehicles-page [data-slot=table-cell]:first-child, .vehicles-page [data-slot=table-cell]:last-child { grid-column: 1 / -1; }
   .vehicles-page [data-slot=table-cell]:nth-child(3) { text-align: right; }
 }
+
+/* Parking operations */
+.operations .operation-status,
+.operations .operation-actions,
+.read-history {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.operations .capture-evidence { padding-block: 0 16px; }
+.operations .operation-actions { padding-top: 0; }
+.operations .capture-plate-review > button,
+.operation-actions > button { width: 100%; }
+.read-history { border-top: 1px solid var(--border); }
+.read-history h2 { font-weight: 600; }
+.read-history > div { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted-foreground); font-size: 12px; }
+.read-history strong { color: var(--foreground); font-family: var(--font-mono); }
+@media (min-width: 761px) {
+  .operations { grid-template-columns: minmax(0, 1fr) minmax(290px, 30%); }
+  .operations .recognition-heading { min-height: 58px; }
+}
+@media (max-width: 760px) {
+  .operations { grid-template-columns: minmax(0, 1fr); }
+  .operations .recognition-panel { border-left: 0; border-top: 1px solid var(--border); }
+  .operations .recognition-heading { min-height: 48px; padding-block: 12px; }
+  .operations .source-toolbar { flex-direction: row; align-items: center; }
+}
