@@ -14,7 +14,7 @@ know whether it has left. Admins manage staff, rates, benefits and exceptions.
 Developers and operators can continue using Inspection for diagnostics.
 
 **Current boundary.** Parking operations saves Entry and Exit identification
-attempts. Inspection and uploads remain diagnostic.
+attempts and authorizes pending entries. Inspection and uploads remain diagnostic.
 `ACCEPT` means the text passes syntax and confidence checks. Neither recognition
 nor registration grants access. Parking settlements, operational passage
 confirmation and barrier control are pending. Payments currently cover
@@ -210,10 +210,10 @@ Physical pilot and production criteria are separate
 | Parking visits | Internal six-state lifecycle, durable event history, replay protection, open plate and vehicle uniqueness, authenticated lookup by visit ID |
 | Parking pricing | Admin-managed flat/duration rules, arbitrary positive minute/hour blocks, one explicitly selected default, retained terms/history, exact started-block calculation; visit billing integration remains pending |
 | Membership configuration | One admin-managed fee, dynamic fixed-day period and shared Free/fixed/percentage benefit; version history and conflict protection |
-| Membership operations | Staff enrollment/renewal, full cash or zero-fee settlement, inclusive Jakarta validity, eligibility lookup, immutable payment terms/history, admin suspension/resume and status audit; parking-entry integration remains pending |
+| Membership operations | Staff enrollment/renewal, full cash or zero-fee settlement, inclusive Jakarta validity, eligibility lookup, immutable payment terms/history, admin suspension/resume and status audit. Entry checks benefit availability. Passage-time snapshots remain pending. |
 | Vision | Reusable `parking_vision` package: YOLO detection/segmentation, perspective correction, preprocessing variants, PaddleOCR, recognition ranking |
 | Camera | Shared webcam preview and plate review, diagnostic Inspection and uploads, explicit Entry/Exit modes, stale-request cancellation, track cleanup and permission/error feedback |
-| Parking operations | Protected per-vehicle review, two same-vehicle retries, verified manual fallback, original reads and final source retained, denial or hold for unverifiable plates. Admission and visit creation remain pending. |
+| Parking operations | Protected per-vehicle review, two same-vehicle retries, verified manual fallback, original reads and final source retained, denial or hold for unverifiable plates. Entry checks reserve one pending visit and suppress repeat opening permissions. |
 | Vehicle trigger | Arduino Nano + HC-SR04 firmware, USB serial reader, armed-browser capture |
 | Model lifecycle | Lazy, serialized model initialization and serialized inference off the API event loop |
 | Workspace | npm workspaces/Turborepo application tasks and uv-managed Python 3.12 dependencies |

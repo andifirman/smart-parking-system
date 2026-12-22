@@ -45,6 +45,8 @@ class ParkingVisit(Base):
     lane: Mapped[str] = mapped_column(String(64))
     plate: Mapped[str] = mapped_column(String(10))
     vehicle_id: Mapped[UUID | None] = mapped_column(ForeignKey("vehicles.id"))
+    # Readiness at authorization only. Passage determines the actual billing terms.
+    entry_pricing: Mapped[str | None] = mapped_column(String(7))
     state: Mapped[VisitState] = mapped_column(state_type)
     version: Mapped[int]
     entered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -55,6 +57,9 @@ class ParkingVisit(Base):
             "plate ~ '^[A-Z]{1,3}[0-9]{1,4}[A-Z]{0,3}$'", name="valid_visit_plate"
         ),
         CheckConstraint("version > 0", name="positive_visit_version"),
+        CheckConstraint(
+            "entry_pricing IN ('regular', 'member')", name="valid_entry_pricing"
+        ),
         CheckConstraint(
             "(state IN ('PENDING_ENTRY', 'CANCELLED') AND entered_at IS NULL) OR "
             "(state NOT IN ('PENDING_ENTRY', 'CANCELLED') AND entered_at IS NOT NULL AND vehicle_id IS NOT NULL)",

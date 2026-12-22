@@ -375,6 +375,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/{attempt_id}/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admit Vehicle */
+        post: operations["admit_vehicle_api_operations__attempt_id__entry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/{attempt_id}/review": {
         parameters: {
             query?: never;
@@ -766,6 +783,70 @@ export interface components {
             detector: string;
             /** Recognizer */
             recognizer: string;
+        };
+        /** EntryRequest */
+        EntryRequest: {
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "entry";
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "entry-1";
+            /** Plate */
+            plate: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
+        /** EntryResult */
+        EntryResult: {
+            /**
+             * Attempt Id
+             * Format: uuid
+             */
+            attempt_id: string;
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "entry";
+            /**
+             * Entry Pricing
+             * @enum {string}
+             */
+            entry_pricing: "regular" | "member";
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "entry-1";
+            /** Opening Authorized */
+            opening_authorized: boolean;
+            /** Plate */
+            plate: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * State
+             * @constant
+             */
+            state: "PENDING_ENTRY";
+            /** Version */
+            version: number;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2428,6 +2509,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaptureResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admit_vehicle_api_operations__attempt_id__entry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryResult"];
                 };
             };
             /** @description Validation Error */

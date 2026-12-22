@@ -281,3 +281,128 @@ test("a failed camera request still permits verified manual entry or denial", as
   await expect(page.getByText("Entry denied")).toBeVisible();
   await expect(page.getByText("Ready for validation")).toHaveCount(0);
 });
+
+test("a lost entry response retries the original command without a second opening", async ({
+  page,
+}) => {
+  let command: unknown;
+  let id = "";
+  await page.route("**/api/operations/*/capture?*", (route) => {
+    id = new URL(route.request().url()).pathname.split("/")[3];
+    return route.fulfill({ json: captureData(id) });
+  });
+  await page.route("**/api/operations/*/entry", (route) => {
+    const request = route.request();
+    expect(request.url()).toContain(id);
+    expect(request.headers()["x-csrf-token"]).toBe(authSession.csrf_token);
+    const body = request.postDataJSON();
+    if (!command) {
+      expect(body).toEqual({
+        request_id: expect.any(String),
+        lane: "entry-1",
+        direction: "entry",
+        plate: "B1497LK",
+      });
+      command = body;
+      return route.abort("failed");
+    }
+    expect(body).toEqual(command);
+    return route.fulfill({
+      json: {
+        ...body,
+        attempt_id: id,
+        visit_id: "7e088e4d-2064-4039-a6c3-2f15d1bbaba0",
+        state: "PENDING_ENTRY",
+        version: 1,
+        entry_pricing: "regular",
+        opening_authorized: false,
+      },
+    });
+  });
+  await start(page);
+  await button(page, "Capture plate").click();
+  await button(page, "Authorize entry").click();
+  await expect(page.getByText("Review required")).toBeVisible();
+  await button(page, "Retry entry check").click();
+  await expect(page.getByText("Entry already recorded")).toBeVisible();
+  await expect(page.getByText(/No new opening authorized/)).toBeVisible();
+  await expect(button(page, "Authorize entry")).toHaveCount(0);
+  await expect(button(page, "Correct plate")).toHaveCount(0);
+});
+
+test("a verified manual entry stays in review on conflict and only commits once", async ({
+  page,
+}, info) => {
+  let calls = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/operations/*/review", (route) => {
+    const { plate, direction } = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        id: new URL(route.request().url()).pathname.split("/")[3],
+        direction,
+        lane: `${direction}-1`,
+        reads: [],
+        status: "VERIFIED",
+        plate,
+        source: "MANUAL",
+      },
+    });
+  });
+  await page.route("**/api/operations/*/entry", async (route) => {
+    const data = route.request().postDataJSON();
+    expect(data.plate).toBe("B789CK");
+    if (++calls === 1)
+      return route.fulfill({
+        status: 409,
+        json: {
+          detail: "Review the existing parking visit before continuing.",
+        },
+      });
+    await gate;
+    await route.fulfill({
+      json: {
+        ...data,
+        attempt_id: new URL(route.request().url()).pathname.split("/")[3],
+        visit_id: "54103820-357f-4a2c-9df3-f6016d366ab8",
+        state: "PENDING_ENTRY",
+        version: 1,
+        entry_pricing: "member",
+        opening_authorized: true,
+      },
+    });
+  });
+  await page.goto("/operations");
+  await input(page).fill("b 789-ck");
+  await input(page).press("Enter");
+  await button(page, "Authorize entry").click();
+  await expect(page.getByText("Review required")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText(
+    "Review the existing parking visit",
+  );
+  await expect(page.getByText("B789CK")).toBeVisible();
+  await button(page, "Retry entry check").click();
+  await expect(page.getByText("Checking entry…")).toBeVisible();
+  await expect(button(page, "Authorize entry")).toBeDisabled();
+  await expect(button(page, "Next vehicle")).toHaveCount(0);
+  release();
+  await expect(
+    page.getByText("Entry authorized", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/Member benefit available/)).toBeVisible();
+  await expect(page.getByText(/Pending entry\./)).toBeVisible();
+  await page.screenshot({
+    path: `../../.impeccable/review/entry-${info.project.name}.png`,
+    fullPage: true,
+  });
+  await button(page, "Next vehicle").click();
+  await page.getByRole("radio", { name: "Exit" }).click();
+  await input(page, "Exit").fill("B789CK");
+  await input(page, "Exit").press("Enter");
+  await expect(page.getByText("Ready for validation")).toBeVisible();
+  await expect(button(page, "Authorize entry")).toHaveCount(0);
+  expect(calls).toBe(2);
+});

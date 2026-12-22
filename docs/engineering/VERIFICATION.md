@@ -1,5 +1,26 @@
 # Monorepo migration verification
 
+## PRK-7 · Pending entry authorization
+
+All 218 Python tests passed with isolated PostgreSQL schemas, including
+13 [entry tests](../../tests/test_entry.py). The web build, TypeScript,
+ESLint, Ruff, OpenAPI drift, Alembic metadata checks, 27 web unit tests and
+24 Parking Operations browser cases passed.
+
+- Two independent Chrome instances signed in to the built application and
+  submitted different attempts for the same normalized plate. FastAPI returned
+  one authorization and one conflict. PostgreSQL stored two attempts, one
+  pending visit and one transition without registering the unknown vehicle.
+  A retry returned the original result with no second opening permission.
+- Tested replay after departure, conflicting reuse of a request ID, concurrent
+  retries, all four open states, stale corrections, missing default rates,
+  unavailable benefits, inactive memberships and commit failure.
+- Migration `189c18a4280c` preserved an older visit and blocked rollback
+  after a new entry check. The application database was left untouched.
+
+This covers software authorization. Physical passage, barrier control and
+billing were outside this check.
+
 ## PRK-6 · Parking operations and plate review
 
 All 205 Python tests passed with isolated PostgreSQL schemas, including 13

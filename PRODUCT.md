@@ -44,8 +44,9 @@ retain payment references within a session; API idempotency prevents duplicates.
 The API persists visit transitions independently of login sessions. Parking
 operations records Entry and Exit identification attempts, preserving original
 reads and verified corrections. Another arrival cannot replace a review.
-Inspection retains its separate camera and upload diagnostics. Admission,
-passage, parking billing and parking payments remain pending.
+Inspection retains its separate camera and upload diagnostics. Entry validation
+reserves a pending visit before issuing one software authorization. Passage,
+parking billing and parking payments remain pending.
 
 ## Planned Parking Operations
 

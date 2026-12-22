@@ -18,6 +18,8 @@ import {
   sensorOptions,
   type AnprResult,
   type CaptureResult,
+  type EntryRequest,
+  type EntryResult,
   type PlateAttempt,
   type PlateReview,
 } from "@/lib/api";
@@ -29,10 +31,16 @@ export function OperationsPage() {
   const [direction, setDirection] = useState<CaptureDirection>("entry");
   const [id, setId] = useState(() => crypto.randomUUID());
   const [attempt, setAttempt] = useState<PlateAttempt>();
+  const [entry, setEntry] = useState<EntryResult>();
+  const [entryRequestId, setEntryRequestId] = useState(() =>
+    crypto.randomUUID(),
+  );
   const [result, setResult] = useState<AnprResult>();
   const [editing, setEditing] = useState(false);
   const [arrival, setArrival] = useState(false);
-  const [pending, setPending] = useState<"capture" | "review" | null>(null);
+  const [pending, setPending] = useState<"capture" | "review" | "entry" | null>(
+    null,
+  );
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
@@ -42,6 +50,10 @@ export function OperationsPage() {
   const resolved =
     attempt && ["VERIFIED", "DENIED", "HELD"].includes(attempt.status);
   const ready = attempt?.status === "READY" && !editing;
+  const canAdmit =
+    direction === "entry" &&
+    !entry &&
+    (ready || attempt?.status === "VERIFIED");
   const retry = attempt?.status === "RETRY" && !editing && !arrival && !error;
   const reads = attempt?.reads ?? [];
   const choices = [
@@ -64,27 +76,53 @@ export function OperationsPage() {
     setPending(null);
     setId(crypto.randomUUID());
     setAttempt(undefined);
+    setEntry(undefined);
+    setEntryRequestId(crypto.randomUUID());
     setResult(undefined);
     setError("");
     setArrival(false);
     setEditing(false);
   }
 
-  async function submit(review?: PlateReview) {
+  async function submit(action?: PlateReview | "entry") {
     if (active.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
-    setPending(review ? "review" : "capture");
+    setPending(action === "entry" ? "entry" : action ? "review" : "capture");
     setError("");
     const url = `/api/operations/${id}`;
     try {
-      if (review) {
+      if (action === "entry") {
+        if (
+          !canAdmit ||
+          !attempt?.plate ||
+          attempt.direction !== direction ||
+          attempt.lane !== "entry-1"
+        ) {
+          throw new Error(
+            "Review the current plate and lane before authorizing entry.",
+          );
+        }
+        const body: EntryRequest = {
+          request_id: entryRequestId,
+          direction,
+          lane: attempt.lane,
+          plate: attempt.plate,
+        };
+        const saved = await request<EntryResult>(`${url}/entry`, {
+          method: "POST",
+          signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!signal.aborted) setEntry(saved);
+      } else if (action) {
         const saved = await request<PlateAttempt>(`${url}/review`, {
           method: "POST",
           signal,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(review),
+          body: JSON.stringify(action),
         });
         if (!signal.aborted) setAttempt(saved);
       } else {
@@ -246,8 +284,32 @@ export function OperationsPage() {
                     className="size-4 animate-spin"
                     aria-hidden="true"
                   />
-                  {pending === "capture" ? "Reading plate…" : "Saving review…"}
+                  {pending === "capture"
+                    ? "Reading plate…"
+                    : pending === "entry"
+                      ? "Checking entry…"
+                      : "Saving review…"}
                 </span>
+              ) : entry ? (
+                <>
+                  <Badge
+                    variant={entry.opening_authorized ? "accept" : "review"}
+                  >
+                    {entry.opening_authorized
+                      ? "Entry authorized"
+                      : "Entry already recorded"}
+                  </Badge>
+                  <strong className="plate-number">{entry.plate}</strong>
+                  <span>
+                    {entry.entry_pricing === "member"
+                      ? "Member benefit available"
+                      : "Regular rate"}{" "}
+                    · Visit #{entry.visit_id.slice(0, 8)}
+                  </span>
+                  {entry.opening_authorized
+                    ? "Pending entry. Passage has not been confirmed."
+                    : "No new opening authorized. Check the existing visit before proceeding."}
+                </>
               ) : attempt?.status === "DENIED" ? (
                 <>
                   <Badge variant="reject">Entry denied</Badge>Plate could not be
@@ -260,7 +322,11 @@ export function OperationsPage() {
                 </>
               ) : ready || attempt?.status === "VERIFIED" ? (
                 <>
-                  <Badge variant="accept">Ready for validation</Badge>
+                  {error ? (
+                    <Badge variant="review">Review required</Badge>
+                  ) : (
+                    <Badge variant="accept">Ready for validation</Badge>
+                  )}
                   <strong className="plate-number">{attempt?.plate}</strong>
                   <span>
                     {attempt?.source} ·{" "}
@@ -316,7 +382,15 @@ export function OperationsPage() {
               />
             )}
             <div className="operation-actions">
-              {ready && (
+              {canAdmit && (
+                <Button
+                  disabled={!!pending}
+                  onClick={() => void submit("entry")}
+                >
+                  {error ? "Retry entry check" : "Authorize entry"}
+                </Button>
+              )}
+              {ready && !entry && !pending && (
                 <Button variant="outline" onClick={() => setEditing(true)}>
                   Correct plate
                 </Button>
@@ -334,7 +408,9 @@ export function OperationsPage() {
               )}
               {locked && !pending && (
                 <Button
-                  variant={resolved || ready ? "default" : "outline"}
+                  variant={
+                    !canAdmit && (resolved || ready) ? "default" : "outline"
+                  }
                   onClick={reset}
                 >
                   Next vehicle <ArrowRight data-icon="inline-end" />
@@ -342,7 +418,9 @@ export function OperationsPage() {
               )}
             </div>
             <p className="recognition-note">
-              Plate identification only. Access requires separate validation.
+              {direction === "exit"
+                ? "Plate identification only. Access requires separate validation."
+                : "Entry authorization does not open a physical barrier or start billing."}
             </p>
           </aside>
         </div>

@@ -1,5 +1,7 @@
 import type { components } from "./api-schema";
 
+export type EntryRequest = components["schemas"]["EntryRequest"];
+export type EntryResult = components["schemas"]["EntryResult"];
 export type PlateAttempt = components["schemas"]["AttemptPublic"];
 export type CaptureResult = components["schemas"]["CaptureResult"];
 export type PlateReview = components["schemas"]["PlateReview"];

@@ -16,6 +16,7 @@ from apps.api.app.models.vehicle import Vehicle
 from apps.api.app.models.visit import ParkingVisit, VisitEvent, VisitState
 from apps.api.app.schemas.vehicle import VehicleInput
 from apps.api.app.schemas.visit import AuthorizeEntry, VisitCommand
+from apps.api.app.services import membership_service
 from apps.api.app.services.pricing_service import current_default
 from apps.api.app.services.vehicle_service import lock_plate, register_vehicle
 
@@ -33,6 +34,19 @@ TRANSITIONS = {
 def _vehicle_for_plate(db: Session, plate: str) -> Vehicle | None:
     lock_plate(db, plate)
     return db.scalar(select(Vehicle).where(Vehicle.plate == plate).with_for_update())
+
+
+def _entry_pricing(db: Session, vehicle: Vehicle | None) -> str:
+    if vehicle is None:
+        return "regular"
+    details = membership_service.lookup(db, vehicle, vehicle.plate)
+    if not details.membership or not details.membership.eligible:
+        return "regular"
+    if details.benefit is None:
+        raise HTTPException(
+            409, "Review membership settings. The entry benefit is unavailable."
+        )
+    return "member"
 
 
 def apply_command(
@@ -65,6 +79,7 @@ def apply_command(
             lane=body.lane,
             plate=body.plate,
             vehicle_id=vehicle.id if vehicle else None,
+            entry_pricing=_entry_pricing(db, vehicle),
             version=1,
         )
         db.add(visit)

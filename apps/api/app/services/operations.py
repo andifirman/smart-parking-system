@@ -4,10 +4,28 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from apps.api.app.models.auth import User
 from apps.api.app.models.plate_attempt import PlateAttempt
-from apps.api.app.schemas.operations import MAX_READS, Direction, PlateRead, PlateReview
+from apps.api.app.models.visit import ParkingVisit, VisitEvent
+from apps.api.app.schemas.operations import (
+    MAX_READS,
+    Direction,
+    EntryRequest,
+    EntryResult,
+    PlateRead,
+    PlateReview,
+)
 from apps.api.app.schemas.responses import AnprResult
+from apps.api.app.schemas.visit import AuthorizeEntry
+from apps.api.app.services.auth_service import now
+from apps.api.app.services.visit_service import apply_command
 from parking_vision.recognition.plates import PLATE_PATTERN, normalize_plate_text
+
+
+def _locked_attempt(db: Session, attempt_id: UUID) -> PlateAttempt | None:
+    # Capture, review and admission share a lock even before the row exists.
+    db.execute(select(func.pg_advisory_xact_lock(3, func.hashtext(str(attempt_id)))))
+    return db.get(PlateAttempt, attempt_id)
 
 
 def _attempt(
@@ -17,9 +35,7 @@ def _attempt(
     direction: Direction,
     expected_reads: int,
 ) -> PlateAttempt:
-    # Serialize the first frame and manual fallback even before the row exists.
-    db.execute(select(func.pg_advisory_xact_lock(3, func.hashtext(str(attempt_id)))))
-    attempt = db.get(PlateAttempt, attempt_id)
+    attempt = _locked_attempt(db, attempt_id)
     if attempt is None and expected_reads == 0:
         attempt = PlateAttempt(
             id=attempt_id,
@@ -91,6 +107,10 @@ def review_plate(
         if attempt.plate != body.plate:
             raise HTTPException(409, "This review has already been resolved.")
         return attempt
+    if attempt.status == "READY" and db.scalar(
+        select(ParkingVisit.id).where(ParkingVisit.attempt_id == attempt.id)
+    ):
+        raise HTTPException(409, "Entry already recorded. Review the existing visit.")
     attempt.plate = body.plate
     if body.plate is None:
         attempt.status = "DENIED" if body.direction == "entry" else "HELD"
@@ -102,3 +122,44 @@ def review_plate(
             "MANUAL" if not texts else "ANPR" if body.plate in texts else "CORRECTED"
         )
     return attempt
+
+
+def authorize_entry(
+    db: Session, attempt_id: UUID, actor: User, body: EntryRequest
+) -> EntryResult:
+    attempt = _locked_attempt(db, attempt_id)
+    if attempt is None or attempt.actor_id != actor.id:
+        raise HTTPException(404, "Entry attempt not found.")
+    if (
+        attempt.direction != body.direction
+        or attempt.lane != body.lane
+        or attempt.plate != body.plate
+        or attempt.status not in ("READY", "VERIFIED")
+    ):
+        raise HTTPException(
+            409, "Review the entry lane and verify the current plate before continuing."
+        )
+
+    # Reuse the original server time so the command fingerprint is stable on retry.
+    previous = db.get(VisitEvent, body.request_id)
+    command = AuthorizeEntry(
+        attempt_id=attempt.id,
+        request_id=body.request_id,
+        occurred_at=previous.occurred_at if previous else now(),
+        lane=attempt.lane,
+        plate=attempt.plate,
+    )
+    event = apply_command(db, command, actor)
+    visit = db.get(ParkingVisit, event.visit_id)
+    result = EntryResult(
+        **body.model_dump(),
+        attempt_id=visit.attempt_id,
+        visit_id=visit.id,
+        state=event.state,
+        version=event.version,
+        entry_pricing=visit.entry_pricing,
+        opening_authorized=False,
+    )
+    db.commit()
+    result.opening_authorized = previous is None
+    return result

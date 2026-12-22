@@ -8,9 +8,9 @@ PostgreSQL. Staff can register vehicles, search plates and customer names, and
 review audited corrections. Admins can manage flat or duration-based parking
 rates and select one default, plus a shared membership fee, day-based period and
 parking benefit. Staff can enroll and renew memberships with full cash recording,
-validity dates, suspension and payment history. The API stores parking visits
-and their transition history. Operational entry, billing integration, RTSP
-and barrier control remain future work.
+validity dates, suspension and payment history. Parking operations validates
+entry and records pending visits. Passage confirmation, billing integration,
+RTSP and barrier control remain future work.
 
 The [product requirements](docs/product/PRD.md) distinguish today's features
 from the software MVP and its acceptance criteria. The proposed
@@ -366,8 +366,20 @@ confidence values, plus the final plate and its source (`ANPR`, `MANUAL` or
 `CORRECTED`) when identified. Frames stay out of the database. Rolling back
 migration `c590183ce0c5` with saved attempts requires restoring a backup.
 
-This step identifies vehicles only. It does not create a visit, authorize
-access, open a barrier or start billing.
+In Entry mode choose **Authorize entry** after checking the plate. The server
+checks the saved attempt, default parking rate, eligible member benefit and
+open visits. Unknown vehicles and registered nonmembers use regular pricing.
+Resolve any conflict before retrying. **Retry entry check** uses the same
+reference if the response is lost. A replay returns the original visit
+without issuing another opening authorization.
+
+A successful check commits `PENDING_ENTRY` before granting software permission.
+**Next vehicle** clears the screen and leaves the visit pending. No physical
+barrier opens. Passage confirmation, registration of new vehicles and billing
+are separate steps. Exit mode still identifies plates only.
+
+Migration `189c18a4280c` preserves older visits without guessing their pricing
+category. It prevents a downgrade that would erase recorded entry checks.
 
 ## Inspection camera and Arduino trigger
 

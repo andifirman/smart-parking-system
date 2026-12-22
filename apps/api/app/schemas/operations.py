@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from apps.api.app.schemas.responses import AnprResult
 from apps.api.app.schemas.vehicle import Plate, VehicleInput
@@ -48,3 +48,21 @@ class AttemptPublic(BaseModel):
 class CaptureResult(BaseModel):
     attempt: AttemptPublic
     result: AnprResult
+
+
+class EntryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID
+    direction: Literal["entry"]
+    lane: Literal["entry-1"]
+    plate: Plate
+    clean_plate = field_validator("plate")(VehicleInput.clean_plate.__func__)
+
+
+class EntryResult(EntryRequest):
+    attempt_id: UUID
+    visit_id: UUID
+    state: Literal["PENDING_ENTRY"]
+    version: int
+    entry_pricing: Literal["regular", "member"]
+    opening_authorized: bool

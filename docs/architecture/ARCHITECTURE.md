@@ -9,7 +9,7 @@ identity, prices and receipts. Keep camera acquisition, inference, file I/O
 and physical movement outside that transaction.
 
 The [current camera workflow](../product/PRD.md#current-implementation) saves
-identification attempts in Parking operations. Inspection stays local to the
+identification attempts and authorizes pending entry in Parking operations. Inspection stays local to the
 diagnostic workflow. The [visit service](../../apps/api/app/services/visit_service.py)
 implements the transition graph, persistence, concurrency and replay checks.
 Operational handlers must verify the business preconditions below and commit
@@ -140,6 +140,13 @@ flowchart TD
 - On camera or model failure offer manual identification. An operator may
   correct the read without editing the registered vehicle. Revalidate the
   normalized plate and any membership match after correction.
+- `POST /api/operations/{attempt_id}/entry` accepts a request ID, direction,
+  lane and expected plate. The server checks the authenticated operator's
+  saved read or verification under the same lock as corrections. It commits
+  the visit and event before returning `opening_authorized: true`. Replays
+  return the original pending state and pricing category with
+  `opening_authorized: false`, even after later transitions. Read the current
+  visit before acting on a previously recorded result.
 - A conflicting visit remains open. Resolve a mistaken read, recover a missed
   departure from evidence or hold for admin review. Repeat validation after
   resolution. Returning a pending record does not authorize another opening.
@@ -358,7 +365,7 @@ describe observable outcomes. These stages order dependencies, not completed wor
 | Stage | Gap to close | Minimum proof before advancing |
 | --- | --- | --- |
 | 1. Visit foundation | Implemented in the API and PostgreSQL | [Visit tests](../../tests/test_visits.py) cover the transition matrix, replay, concurrent writes, migration compatibility and rollback. |
-| 2. Entry | Identification is recorded. Admission and passage remain pending. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
+| 2. Entry | Identification and pending entry are implemented. Passage remains pending. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
 | 3. Checkout | Existing arithmetic has no visit caller | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
 | 4. Settlement and departure | Only membership receipts exist | Race cash submission with cancellation, lose responses, replay Rp0 and independently confirm departure. |
 | 5. Recovery | Unresolved cases and operator intervention | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |
