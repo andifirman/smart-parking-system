@@ -29,8 +29,18 @@ from apps.api.app.routers.pricing import router as pricing_router
 from apps.api.app.routers.memberships import router as memberships_router
 from apps.api.app.routers.visits import router as visits_router
 from apps.api.app.schemas.auth import Liveness
-from apps.api.app.schemas.operations import MAX_READS, AttemptPublic, CaptureResult, Direction, EntryRequest, EntryResult, PlateReview
-from apps.api.app.services.operations import authorize_entry, record_capture, review_plate
+from apps.api.app.schemas.operations import (
+    MAX_READS,
+    AttemptPublic,
+    CaptureResult,
+    Direction,
+    EntryRequest,
+    EntryResult,
+    ExitRequest,
+    ExitResult,
+    PlateReview,
+)
+from apps.api.app.services.operations import authorize_entry, match_exit, record_capture, review_plate
 from apps.api.app.services.sensor_service import SensorService
 from apps.api.app.schemas.responses import AnprResult, HealthDegraded, HealthReady, SensorStatus
 
@@ -226,6 +236,16 @@ def admit_vehicle(
     db: Session = Depends(get_db),
 ) -> EntryResult:
     return authorize_entry(db, attempt_id, identity.user, body)
+
+
+@app.post("/api/operations/{attempt_id}/exit")
+def check_exit(
+    attempt_id: UUID,
+    body: ExitRequest,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> ExitResult:
+    return match_exit(db, attempt_id, identity.user, body)
 
 
 @app.get("/api/sensor/status", response_model=SensorStatus, dependencies=[Depends(current_identity)])

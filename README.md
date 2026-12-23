@@ -9,7 +9,8 @@ review audited corrections. Admins can manage flat or duration-based parking
 rates and select one default, plus a shared membership fee, day-based period and
 parking benefit. Staff can enroll and renew memberships with full cash recording,
 validity dates, suspension and payment history. Parking operations validates
-entry and supports simulated passage, cancellation and timeout in development.
+entry and matches exit plates to open visits. Development supports simulated
+passage, cancellation and timeout.
 Checkout, parking settlement, RTSP and barrier control remain future work.
 
 The [product requirements](docs/product/PRD.md) distinguish today's features
@@ -375,7 +376,7 @@ without issuing another opening authorization.
 
 A successful check commits `PENDING_ENTRY` before granting software permission.
 In development the same staff account can simulate the outcome. These actions
-never move hardware. Exit mode still identifies plates only.
+never move hardware.
 
 - **Vehicle crossed** activates the visit, registers or links the vehicle and
   saves the passage time, default rate, Jakarta membership eligibility and
@@ -392,6 +393,25 @@ downgrades that would destroy passage evidence or terms.
 
 Migration `189c18a4280c` preserves older visits without guessing their pricing
 category. It prevents a downgrade that would erase recorded entry checks.
+
+### Match an exit
+
+In **Exit** mode, check the camera read or verify the plate manually. Choose
+**Find open visit**. Compare the vehicle and registration with the entry
+plate, original reads, source, lane and Jakarta entry time where available.
+
+- For an active visit, review the terms saved at entry before checkout.
+- For a pending checkout, use the existing checkout reference and check
+  payment status before handling cash.
+- For a settled visit, verify the settlement event and vehicle. Never collect
+  again. If the vehicle returned to parking, hold departure for admin review.
+- For a pending entry, missing match, conflicting identity or incomplete
+  history, hold the exit and recover the evidence with an admin. Use
+  **Correct plate** for an incorrect automatic read and repeat the lookup.
+
+**Recheck visit** refreshes the current state without changing the visit.
+A new stay requires a fresh exit attempt. Matching does not create a checkout,
+take payment or authorize departure.
 
 ## Inspection camera and Arduino trigger
 

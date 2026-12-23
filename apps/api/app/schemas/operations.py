@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -5,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from apps.api.app.schemas.responses import AnprResult
 from apps.api.app.schemas.vehicle import Plate, VehicleInput
+from apps.api.app.schemas.visit import VisitPublic
 
 Direction = Literal["entry", "exit"]
 MAX_READS = 3
@@ -67,3 +69,35 @@ class EntryResult(EntryRequest):
     entry_pricing: Literal["regular", "member"]
     opening_authorized: bool
     simulation_enabled: bool
+
+
+class ExitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direction: Literal["exit"]
+    lane: Literal["exit-1"]
+    plate: Plate
+    clean_plate = field_validator("plate")(VehicleInput.clean_plate.__func__)
+
+
+class ExitEvent(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    request_id: UUID
+    command: Literal["confirm_checkout", "settle_checkout"]
+    occurred_at: datetime
+
+
+class ExitResult(BaseModel):
+    action: Literal[
+        "checkout",
+        "resume_checkout",
+        "verify_settlement",
+        "recover_entry",
+        "unmatched",
+        "ambiguous",
+        "review_history",
+    ]
+    visit: VisitPublic | None = None
+    registered_plate: str | None = None
+    customer_name: str | None = None
+    entry_attempt: AttemptPublic | None = None
+    event: ExitEvent | None = None

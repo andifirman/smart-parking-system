@@ -471,3 +471,178 @@ test("a verified manual entry stays in review on conflict and only commits once"
   await expect(button(page, "Authorize entry")).toHaveCount(0);
   expect(calls).toBe(2);
 });
+
+test("a wrong exit read can be corrected before checkout review and rechecked after payment", async ({
+  page,
+}, info) => {
+  let id = "";
+  await page.route("**/api/operations/*/capture?*", (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("direction")).toBe("exit");
+    id = url.pathname.split("/")[3];
+    const data = captureData(id);
+    return route.fulfill({
+      json: {
+        ...data,
+        attempt: { ...data.attempt, direction: "exit", lane: "exit-1" },
+      },
+    });
+  });
+  await page.route("**/api/operations/*/review", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      direction: "exit",
+      plate: "B1497LA",
+      decision: "verified",
+      expected_reads: 1,
+    });
+    return route.fulfill({
+      json: {
+        ...captureData(id).attempt,
+        direction: "exit",
+        lane: "exit-1",
+        plate: "B1497LA",
+        status: "VERIFIED",
+        source: "CORRECTED",
+      },
+    });
+  });
+  const entry = {
+    id: "3802d574-49dc-4d8e-8194-e62bc8ae9fb4",
+    lane: "entry-1",
+    plate: "B1497LA",
+    entered_at: "2025-01-01T17:00:00Z",
+    entry_snapshot: {
+      rate: { name: "Daily", pricing_type: "flat", amount_rupiah: 5000 },
+      benefit: { benefit_type: "free" },
+    },
+  };
+  const event = {
+    request_id: "83f42977-d22a-46f1-8016-53808cd073d7",
+    occurred_at: "2025-01-02T05:30:00Z",
+  };
+  const replies = [
+    { action: "checkout", visit: { ...entry, state: "ACTIVE" } },
+    {
+      action: "resume_checkout",
+      visit: { ...entry, state: "CHECKOUT_PENDING" },
+      event: { ...event, command: "confirm_checkout" },
+    },
+    {
+      action: "verify_settlement",
+      visit: { ...entry, state: "AWAITING_DEPARTURE" },
+      event: { ...event, command: "settle_checkout" },
+    },
+  ];
+  await page.route("**/api/operations/*/exit", (route) => {
+    expect(route.request().url()).toContain(id);
+    expect(route.request().headers()["x-csrf-token"]).toBe(
+      authSession.csrf_token,
+    );
+    const body = route.request().postDataJSON();
+    expect(body).toEqual({
+      direction: "exit",
+      lane: "exit-1",
+      plate: expect.any(String),
+    });
+    if (body.plate === "B1497LK")
+      return route.fulfill({ json: { action: "unmatched" } });
+    expect(body.plate).toBe("B1497LA");
+    return route.fulfill({
+      json: {
+        ...replies.shift(),
+        registered_plate: "B1497LA",
+        customer_name: "Ayu",
+        entry_attempt: { source: "CORRECTED", reads: [[read]] },
+      },
+    });
+  });
+  await start(page);
+  await page.getByRole("radio", { name: "Exit" }).click();
+  await button(page, "Capture plate").click();
+  await button(page, "Find open visit").click();
+  await expect(page.getByText("Exit on hold")).toBeVisible();
+  await expect(page.getByText("No open visit")).toBeVisible();
+  await button(page, "Correct plate").click();
+  await expect(page.getByText("No open visit")).toHaveCount(0);
+  await input(page, "Exit").fill("b 1497-la");
+  await button(page, "Verify plate").click();
+  await button(page, "Find open visit").click();
+  await expect(page.getByText("Checkout review")).toBeVisible();
+  await expect(page.getByText("Registered B1497LA · Ayu")).toBeVisible();
+  await expect(page.getByText(/Read B1497LK · ACCEPT/)).toBeVisible();
+  await expect(page.getByText(/2 Jan 2025.*00:00 WIB/)).toBeVisible();
+  await expect(page.getByText("Free parking")).toBeVisible();
+  await page.screenshot({
+    path: `../../.impeccable/review/exit-${info.project.name}.png`,
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await button(page, "Recheck visit").click();
+  await expect(page.getByText("Resume checkout")).toBeVisible();
+  await expect(page.getByText("Checkout event #83f42977")).toBeVisible();
+  await button(page, "Recheck visit").click();
+  await expect(page.getByText("Settlement recorded")).toBeVisible();
+  await expect(page.getByText(/Do not charge again/)).toBeVisible();
+  await expect(page.getByText("Terms at entry")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /checkout|payment|authorize/i }),
+  ).toHaveCount(0);
+  await button(page, "Next vehicle").click();
+  await expect(input(page, "Exit")).toHaveValue("");
+  await expect(page.getByText(/Ayu|Settlement recorded/)).toHaveCount(0);
+});
+
+test("manual exit stays on hold for pending entry or disputed identity and clears stale evidence after failure", async ({
+  page,
+}) => {
+  await page.route("**/api/operations/*/review", (route) =>
+    route.fulfill({
+      json: {
+        id: "exit",
+        direction: "exit",
+        lane: "exit-1",
+        plate: "D123BB",
+        source: "MANUAL",
+        status: "VERIFIED",
+        reads: [],
+      },
+    }),
+  );
+  const visit = {
+    id: "b689fdf6-a23f-467d-95bf-7fd4b7df173e",
+    lane: "entry-1",
+    plate: "D123BB",
+    state: "PENDING_ENTRY",
+    entry_review: { outcome: "timeout" },
+  };
+  const results = [
+    { action: "recover_entry", visit },
+    { action: "ambiguous", visit, registered_plate: "D456CC" },
+  ];
+  await page.route("**/api/operations/*/exit", (route) => {
+    expect(route.request().postDataJSON().plate).toBe("D123BB");
+    return results.length
+      ? route.fulfill({ json: results.shift() })
+      : route.fulfill({
+          status: 409,
+          json: { detail: "Review this attempt." },
+        });
+  });
+  await page.goto("/operations");
+  await page.getByRole("radio", { name: "Exit" }).click();
+  await input(page, "Exit").fill("D123BB");
+  await button(page, "Verify plate").click();
+  await button(page, "Find open visit").click();
+  await expect(page.getByText("Entry still pending")).toBeVisible();
+  await expect(page.getByText(/Recorded outcome · timeout/)).toBeVisible();
+  await button(page, "Recheck visit").click();
+  await expect(page.getByText("Conflicting identities")).toBeVisible();
+  await expect(page.getByText("Registered D456CC")).toBeVisible();
+  await button(page, "Recheck visit").click();
+  await expect(page.getByText("Review this attempt.")).toBeVisible();
+  await expect(page.getByText("Registered D456CC")).toHaveCount(0);
+});

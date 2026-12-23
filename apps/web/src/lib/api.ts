@@ -1,5 +1,7 @@
 import type { components } from "./api-schema";
 
+export type ExitRequest = components["schemas"]["ExitRequest"];
+export type ExitResult = components["schemas"]["ExitResult"];
 export type EntrySimulation = components["schemas"]["EntrySimulation"];
 export type Visit = components["schemas"]["VisitPublic"];
 export type EntryRequest = components["schemas"]["EntryRequest"];

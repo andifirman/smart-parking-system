@@ -1,25 +1,29 @@
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from apps.api.app.core.config import get_settings
 from apps.api.app.models.auth import User
 from apps.api.app.models.plate_attempt import PlateAttempt
-from apps.api.app.models.visit import ParkingVisit, VisitEvent
+from apps.api.app.models.vehicle import Vehicle
+from apps.api.app.models.visit import OPEN_STATES, ParkingVisit, VisitEvent, VisitState
 from apps.api.app.schemas.operations import (
     MAX_READS,
     Direction,
     EntryRequest,
     EntryResult,
+    ExitRequest,
+    ExitResult,
     PlateRead,
     PlateReview,
 )
 from apps.api.app.schemas.responses import AnprResult
 from apps.api.app.schemas.visit import AuthorizeEntry
 from apps.api.app.services.auth_service import now
-from apps.api.app.services.visit_service import apply_command
+from apps.api.app.services.entry_service import public_visit
+from apps.api.app.services.visit_service import TRANSITIONS, apply_command
 from parking_vision.recognition.plates import PLATE_PATTERN, normalize_plate_text
 
 
@@ -125,12 +129,12 @@ def review_plate(
     return attempt
 
 
-def authorize_entry(
-    db: Session, attempt_id: UUID, actor: User, body: EntryRequest
-) -> EntryResult:
+def _verified_attempt(
+    db: Session, attempt_id: UUID, actor: User, body: EntryRequest | ExitRequest
+) -> PlateAttempt:
     attempt = _locked_attempt(db, attempt_id)
     if attempt is None or attempt.actor_id != actor.id:
-        raise HTTPException(404, "Entry attempt not found.")
+        raise HTTPException(404, f"{body.direction.title()} attempt not found.")
     if (
         attempt.direction != body.direction
         or attempt.lane != body.lane
@@ -138,9 +142,17 @@ def authorize_entry(
         or attempt.status not in ("READY", "VERIFIED")
     ):
         raise HTTPException(
-            409, "Review the entry lane and verify the current plate before continuing."
+            409,
+            f"Review the {body.direction} lane and verify the current plate before continuing.",
         )
 
+    return attempt
+
+
+def authorize_entry(
+    db: Session, attempt_id: UUID, actor: User, body: EntryRequest
+) -> EntryResult:
+    attempt = _verified_attempt(db, attempt_id, actor, body)
     # Reuse the original server time so the command fingerprint is stable on retry.
     previous = db.get(VisitEvent, body.request_id)
     command = AuthorizeEntry(
@@ -165,3 +177,73 @@ def authorize_entry(
     db.commit()
     result.opening_authorized = previous is None
     return result
+
+
+def match_exit(
+    db: Session, attempt_id: UUID, actor: User, body: ExitRequest
+) -> ExitResult:
+    attempt = _verified_attempt(db, attempt_id, actor, body)
+    # Read the historical plate and live registration together. Either can
+    # reveal a conflict after a registered plate correction.
+    matches = db.execute(
+        select(ParkingVisit, Vehicle, PlateAttempt, VisitEvent)
+        .select_from(ParkingVisit)
+        .outerjoin(Vehicle, Vehicle.id == ParkingVisit.vehicle_id)
+        .outerjoin(PlateAttempt, PlateAttempt.id == ParkingVisit.attempt_id)
+        .outerjoin(
+            VisitEvent,
+            and_(
+                VisitEvent.visit_id == ParkingVisit.id,
+                VisitEvent.version == ParkingVisit.version,
+            ),
+        )
+        .where(
+            ParkingVisit.state.in_(OPEN_STATES),
+            or_(ParkingVisit.plate == attempt.plate, Vehicle.plate == attempt.plate),
+        )
+    ).all()
+    if not matches:
+        return ExitResult(action="unmatched")
+    if len(matches) != 1:
+        return ExitResult(action="ambiguous")
+
+    visit, vehicle, entry, event = matches[0]
+    if visit.entered_at and visit.entered_at > attempt.created_at:
+        # A replayed exit read cannot identify a later stay by the same vehicle.
+        return ExitResult(action="unmatched")
+
+    details = dict(
+        visit=public_visit(db, visit),
+        registered_plate=vehicle.plate if vehicle else None,
+        customer_name=vehicle.customer_name if vehicle else None,
+        entry_attempt=entry,
+    )
+    if (
+        visit.plate != attempt.plate
+        or (vehicle and vehicle.plate != attempt.plate)
+        or (
+            entry
+            and (
+                entry.direction != "entry"
+                or entry.plate != visit.plate
+                or entry.lane != visit.lane
+            )
+        )
+    ):
+        return ExitResult(action="ambiguous", **details)
+    if visit.state == VisitState.PENDING_ENTRY:
+        return ExitResult(action="recover_entry", **details)
+    if (
+        not vehicle
+        or not event
+        or event.state != visit.state
+        or TRANSITIONS.get(event.command) != (event.previous_state, visit.state)
+    ):
+        return ExitResult(action="review_history", **details)
+    if visit.state == VisitState.AWAITING_DEPARTURE:
+        return ExitResult(action="verify_settlement", event=event, **details)
+    if visit.state == VisitState.CHECKOUT_PENDING:
+        return ExitResult(action="resume_checkout", event=event, **details)
+    if not visit.entry_snapshot:
+        return ExitResult(action="review_history", **details)
+    return ExitResult(action="checkout", **details)

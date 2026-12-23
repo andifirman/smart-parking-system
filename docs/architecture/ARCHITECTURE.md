@@ -182,6 +182,15 @@ substitute today's price or silently remove an uncertain benefit.
 
 ## Exit flow
 
+`POST /api/operations/{attempt_id}/exit` uses the same actor, direction, lane,
+plate and review checks as admission. The [lookup](../../apps/api/app/services/operations.py)
+compares the entry plate and current registration across open visits. A
+conflict or an exit read predating entry cannot advance checkout. The response
+includes available entry evidence and the next review step. For checkout or
+settlement it checks the event at the current visit version. A match is
+read-only. Any subsequent financial or gate action must revalidate the visit
+and its version in its own transaction.
+
 ```mermaid
 flowchart TD
     Capture[Verify exit plate] --> Lookup{Open visit}
@@ -375,7 +384,7 @@ describe observable outcomes. These stages order dependencies, not completed wor
 | --- | --- | --- |
 | 1. Visit foundation | Implemented in the API and PostgreSQL | [Visit tests](../../tests/test_visits.py) cover the transition matrix, replay, concurrent writes, migration compatibility and rollback. |
 | 2. Entry | Identification, authorization and simulated passage are implemented. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
-| 3. Checkout | Existing arithmetic has no visit caller | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
+| 3. Checkout | Exit matching and review are implemented. Checkout totals remain pending. | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
 | 4. Settlement and departure | Only membership receipts exist | Race cash submission with cancellation, lose responses, replay Rp0 and independently confirm departure. |
 | 5. Recovery | Unresolved cases and operator intervention | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |
 | 6. Evidence | Private retention and cleanup | Race expiry with holds, deny unauthorized reads and recover from file failures. |

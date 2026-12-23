@@ -14,7 +14,8 @@ know whether it has left. Admins manage staff, rates, benefits and exceptions.
 Developers and operators can continue using Inspection for diagnostics.
 
 **Current boundary.** Parking operations saves Entry and Exit identification
-attempts, authorizes pending entries and simulates entry outcomes in development.
+attempts, authorizes pending entries and matches exit plates to open visits.
+Development supports simulated entry outcomes.
 Inspection and uploads remain diagnostic.
 `ACCEPT` means the text passes syntax and confidence checks. Neither recognition
 nor registration grants access. Parking settlements, physical passage
@@ -214,7 +215,7 @@ Physical pilot and production criteria are separate
 | Membership operations | Staff enrollment/renewal, full cash or zero-fee settlement, inclusive Jakarta validity, eligibility lookup, immutable payment terms/history, admin suspension/resume and status audit. Confirmed entry freezes eligibility and the applicable benefit at passage. |
 | Vision | Reusable `parking_vision` package: YOLO detection/segmentation, perspective correction, preprocessing variants, PaddleOCR, recognition ranking |
 | Camera | Shared webcam preview and plate review, diagnostic Inspection and uploads, explicit Entry/Exit modes, stale-request cancellation, track cleanup and permission/error feedback |
-| Parking operations | Protected per-vehicle review, two same-vehicle retries, verified manual fallback, original reads and final source retained, denial or hold for unverifiable plates. Entry checks reserve one pending visit and suppress repeat opening permissions. Development supports simulated entry, reversal and timeout with durable evidence. |
+| Parking operations | Protected per-vehicle review, two same-vehicle retries, verified manual fallback, original reads and final source retained, denial or hold for unverifiable plates. Entry checks reserve one pending visit and suppress repeat opening permissions. Development supports simulated entry, reversal and timeout with durable evidence. Exit review checks identity, entry evidence and current visit state before directing staff to checkout, settlement verification or recovery. |
 | Vehicle trigger | Arduino Nano + HC-SR04 firmware, USB serial reader, armed-browser capture |
 | Model lifecycle | Lazy, serialized model initialization and serialized inference off the API event loop |
 | Workspace | npm workspaces/Turborepo application tasks and uv-managed Python 3.12 dependencies |

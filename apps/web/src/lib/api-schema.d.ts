@@ -392,6 +392,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/{attempt_id}/exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Exit */
+        post: operations["check_exit_api_operations__attempt_id__exit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/{attempt_id}/review": {
         parameters: {
             query?: never;
@@ -948,6 +965,54 @@ export interface components {
             rate: components["schemas"]["EntryRate"];
             /** Registered Vehicle Id */
             registered_vehicle_id: string | null;
+        };
+        /** ExitEvent */
+        ExitEvent: {
+            /**
+             * Command
+             * @enum {string}
+             */
+            command: "confirm_checkout" | "settle_checkout";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
+        /** ExitRequest */
+        ExitRequest: {
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "exit";
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "exit-1";
+            /** Plate */
+            plate: string;
+        };
+        /** ExitResult */
+        ExitResult: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "checkout" | "resume_checkout" | "verify_settlement" | "recover_entry" | "unmatched" | "ambiguous" | "review_history";
+            /** Customer Name */
+            customer_name?: string | null;
+            entry_attempt?: components["schemas"]["AttemptPublic"] | null;
+            event?: components["schemas"]["ExitEvent"] | null;
+            /** Registered Plate */
+            registered_plate?: string | null;
+            visit?: components["schemas"]["VisitPublic"] | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2647,6 +2712,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntryResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_exit_api_operations__attempt_id__exit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExitResult"];
                 };
             };
             /** @description Validation Error */
