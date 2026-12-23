@@ -66,3 +66,4 @@ class EntryResult(EntryRequest):
     version: int
     entry_pricing: Literal["regular", "member"]
     opening_authorized: bool
+    simulation_enabled: bool

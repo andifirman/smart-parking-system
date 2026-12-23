@@ -5,6 +5,7 @@ or payment evidence. Do not expose a generic state mutation route.
 """
 
 from hashlib import sha256
+from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -13,7 +14,12 @@ from sqlalchemy.orm import Session
 
 from apps.api.app.models.auth import User
 from apps.api.app.models.vehicle import Vehicle
-from apps.api.app.models.visit import ParkingVisit, VisitEvent, VisitState
+from apps.api.app.models.visit import (
+    EntryObservation,
+    ParkingVisit,
+    VisitEvent,
+    VisitState,
+)
 from apps.api.app.schemas.vehicle import VehicleInput
 from apps.api.app.schemas.visit import AuthorizeEntry, VisitCommand
 from apps.api.app.services import membership_service
@@ -49,17 +55,22 @@ def _entry_pricing(db: Session, vehicle: Vehicle | None) -> str:
     return "member"
 
 
+def lock_reference(db: Session, request_id: UUID):
+    # Serialize even the first use of a reference, before a visit exists.
+    db.execute(select(func.pg_advisory_xact_lock(2, func.hashtext(str(request_id)))))
+
+
 def apply_command(
     db: Session, body: AuthorizeEntry | VisitCommand, actor: User
 ) -> VisitEvent:
     if not actor.active or actor.role not in ("admin", "operator"):
         raise HTTPException(403, "Active staff access required.")
 
-    # Serialize even the first use of a reference, before a visit exists.
-    db.execute(
-        select(func.pg_advisory_xact_lock(2, func.hashtext(str(body.request_id))))
-    )
-    fingerprint = sha256(body.model_dump_json().encode()).hexdigest()
+    lock_reference(db, body.request_id)
+    # Keep existing command fingerprints stable for events without a snapshot.
+    snapshot = body.entry_snapshot if isinstance(body, VisitCommand) else None
+    exclude = set() if snapshot else {"entry_snapshot"}
+    fingerprint = sha256(body.model_dump_json(exclude=exclude).encode()).hexdigest()
     previous = db.get(VisitEvent, body.request_id)
     if previous:
         if previous.actor_id != actor.id or previous.request_hash != fingerprint:
@@ -68,6 +79,19 @@ def apply_command(
             )
         return previous
 
+    observation = db.get(EntryObservation, body.request_id)
+    if observation and (
+        not isinstance(body, VisitCommand)
+        or observation.actor_id != actor.id
+        or observation.visit_id != body.visit_id
+        or observation.expected_version != body.expected_version
+        or observation.snapshot
+        != (snapshot.model_dump(mode="json") if snapshot else None)
+        or observation.outcome
+        != {"confirm_entry": "passed", "cancel_entry": "reversed"}.get(body.command)
+        or observation.occurred_at != body.occurred_at
+    ):
+        raise HTTPException(409, "This reference belongs to another entry observation.")
     before, after = TRANSITIONS[body.command]
     if body.occurred_at > db.scalar(select(func.clock_timestamp())):
         raise HTTPException(409, "Parking events cannot occur in the future.")
@@ -98,9 +122,23 @@ def apply_command(
         )
         if last_time is None or body.occurred_at < last_time:
             raise HTTPException(409, "Check parking event order before continuing.")
+        if (
+            before == VisitState.PENDING_ENTRY
+            and not observation
+            and db.scalar(
+                select(EntryObservation.request_id).where(
+                    EntryObservation.visit_id == visit.id,
+                    EntryObservation.outcome != "timeout",
+                )
+            )
+        ):
+            raise HTTPException(409, "Review the recorded entry outcome.")
         if body.command == "confirm_entry":
             vehicle = _vehicle_for_plate(db, visit.plate)
-            if visit.vehicle_id and (not vehicle or vehicle.id != visit.vehicle_id):
+            vehicle_id = vehicle.id if vehicle else None
+            if vehicle_id != snapshot.registered_vehicle_id or (
+                visit.vehicle_id and visit.vehicle_id != vehicle_id
+            ):
                 raise HTTPException(
                     409, "Vehicle identity changed. Verify entry again."
                 )
@@ -108,6 +146,7 @@ def apply_command(
                 vehicle = register_vehicle(db, VehicleInput(plate=visit.plate), actor)
             visit.vehicle_id = vehicle.id
             visit.entered_at = body.occurred_at
+            visit.entry_snapshot = snapshot.model_dump(mode="json")
         elif body.command == "confirm_departure":
             visit.departed_at = body.occurred_at
         visit.version += 1

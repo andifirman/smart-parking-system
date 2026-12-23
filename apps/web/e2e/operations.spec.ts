@@ -316,7 +316,22 @@ test("a lost entry response retries the original command without a second openin
         version: 1,
         entry_pricing: "regular",
         opening_authorized: false,
+        simulation_enabled: true,
       },
+    });
+  });
+  const visitUrl = "**/api/visits/7e088e4d-2064-4039-a6c3-2f15d1bbaba0";
+  await page.route(visitUrl, (route) =>
+    route.fulfill({ json: { state: "PENDING_ENTRY", version: 1 } }),
+  );
+  await page.route(visitUrl + "/simulate-entry", (route) => {
+    const body = route.request().postDataJSON();
+    expect(["timeout", "reversed"]).toContain(body.outcome);
+    return route.fulfill({
+      json:
+        body.outcome === "timeout"
+          ? { state: "PENDING_ENTRY", version: 1, entry_review: body }
+          : { state: "CANCELLED", version: 2 },
     });
   });
   await start(page);
@@ -328,6 +343,15 @@ test("a lost entry response retries the original command without a second openin
   await expect(page.getByText(/No new opening authorized/)).toBeVisible();
   await expect(button(page, "Authorize entry")).toHaveCount(0);
   await expect(button(page, "Correct plate")).toHaveCount(0);
+  await button(page, "Simulate timeout").click();
+  await expect(page.getByText(/Passage timed out/)).toBeVisible();
+  await expect(button(page, "Next vehicle")).toHaveCount(0);
+  await expect(button(page, "Simulate timeout")).toHaveCount(0);
+  await button(page, "Vehicle reversed").click();
+  await expect(page.getByText("Entry cancelled")).toBeVisible();
+  await expect(page.getByText(/No parking charge/)).toBeVisible();
+  await button(page, "Next vehicle").click();
+  await expect(input(page)).toHaveValue("");
 });
 
 test("a verified manual entry stays in review on conflict and only commits once", async ({
@@ -372,9 +396,41 @@ test("a verified manual entry stays in review on conflict and only commits once"
         version: 1,
         entry_pricing: "member",
         opening_authorized: true,
+        simulation_enabled: true,
       },
     });
   });
+  let passage: unknown;
+  await page.route(
+    "**/api/visits/54103820-357f-4a2c-9df3-f6016d366ab8/simulate-entry",
+    (route) => {
+      const body = route.request().postDataJSON();
+      expect(route.request().headers()["x-csrf-token"]).toBe(
+        authSession.csrf_token,
+      );
+      expect(body).toEqual({
+        request_id: expect.any(String),
+        expected_version: 1,
+        outcome: "passed",
+      });
+      if (!passage) {
+        passage = body;
+        return route.abort("failed");
+      }
+      expect(body).toEqual(passage);
+      return route.fulfill({
+        json: {
+          state: "ACTIVE",
+          version: 2,
+          entered_at: "2025-01-01T17:00:03Z",
+          entry_snapshot: {
+            rate: { name: "Daily", pricing_type: "flat", amount_rupiah: 5000 },
+            benefit: { benefit_type: "percentage", benefit_value: 25 },
+          },
+        },
+      });
+    },
+  );
   await page.goto("/operations");
   await input(page).fill("b 789-ck");
   await input(page).press("Enter");
@@ -398,6 +454,15 @@ test("a verified manual entry stays in review on conflict and only commits once"
     path: `../../.impeccable/review/entry-${info.project.name}.png`,
     fullPage: true,
   });
+  await expect(button(page, "Next vehicle")).toHaveCount(0);
+  await button(page, "Vehicle crossed").click();
+  await expect(button(page, "Vehicle reversed")).toHaveCount(0);
+  await button(page, "Retry saved outcome").click();
+  await expect(page.getByText("Visit active")).toBeVisible();
+  await expect(page.getByText(/2 Jan 2025.*00:00 WIB/)).toBeVisible();
+  await expect(page.getByText(/Daily.*5.000 per visit/)).toBeVisible();
+  await expect(page.getByText("25% off per visit")).toBeVisible();
+  await expect(button(page, "Vehicle crossed")).toHaveCount(0);
   await button(page, "Next vehicle").click();
   await page.getByRole("radio", { name: "Exit" }).click();
   await input(page, "Exit").fill("B789CK");

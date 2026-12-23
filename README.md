@@ -9,8 +9,8 @@ review audited corrections. Admins can manage flat or duration-based parking
 rates and select one default, plus a shared membership fee, day-based period and
 parking benefit. Staff can enroll and renew memberships with full cash recording,
 validity dates, suspension and payment history. Parking operations validates
-entry and records pending visits. Passage confirmation, billing integration,
-RTSP and barrier control remain future work.
+entry and supports simulated passage, cancellation and timeout in development.
+Checkout, parking settlement, RTSP and barrier control remain future work.
 
 The [product requirements](docs/product/PRD.md) distinguish today's features
 from the software MVP and its acceptance criteria. The proposed
@@ -170,12 +170,12 @@ Amounts are whole, nonnegative rupiah. Duration rules use a positive whole numbe
 of minutes or hours. Each started block is charged in full, with at least one
 block for a recorded visit: Rp5,000 per 6 hours costs Rp5,000 at exactly 6 hours
 and Rp10,000 immediately afterward. Flat rates charge once regardless of duration.
-The backend calculation is ready. Entry-time pricing and checkout integration are pending.
+Visits retain the rate at entry. Checkout integration is pending.
 
 **History** retains each version's terms, actor and time, including default
 selections. Updates reject stale versions; concurrent default selection cannot
-create two defaults. Rules and change history have no deletion action. Future
-visits must save their own entry-time terms so changes affect only future entries.
+create two defaults. Rules and change history have no deletion action. Rate
+changes affect only future entries.
 Run `uv run alembic upgrade head` before using pricing after an update.
 
 ### Shared membership settings
@@ -196,7 +196,7 @@ Each change preserves its fee, duration, benefit, staff member and timestamp in
 **View membership history**. Stale saves are rejected with a reload action.
 Use **Memberships** to enroll or renew a vehicle. This configuration screen alone
 does not activate memberships or record payments. Enrollment and renewal save
-their purchased fee, period and benefit; parking-entry snapshots remain future work.
+their purchased fee, period and benefit independently of parking visits.
 
 ### Membership enrollment and renewal
 
@@ -218,7 +218,7 @@ The last day remains valid until midnight in **Asia/Jakarta**, regardless of the
 staff browser's timezone. A changed price, vehicle, membership or Jakarta day
 requires refreshed details before a new payment can be saved. Fees/durations in
 existing receipts are preserved. Eligibility lookup uses current shared benefits
-for new entries; parking visits must later retain their entry-time benefit snapshot.
+for new entries. Each activated visit keeps its entry-time benefit.
 
 Admins can **Suspend membership** or **Resume membership**, optionally recording
 a reason, with confirmation. Suspension stops benefits without pausing expiry;
@@ -374,9 +374,21 @@ reference if the response is lost. A replay returns the original visit
 without issuing another opening authorization.
 
 A successful check commits `PENDING_ENTRY` before granting software permission.
-**Next vehicle** clears the screen and leaves the visit pending. No physical
-barrier opens. Passage confirmation, registration of new vehicles and billing
-are separate steps. Exit mode still identifies plates only.
+In development the same staff account can simulate the outcome. These actions
+never move hardware. Exit mode still identifies plates only.
+
+- **Vehicle crossed** activates the visit, registers or links the vehicle and
+  saves the passage time, default rate, Jakarta membership eligibility and
+  applicable shared benefit together.
+- **Vehicle reversed** confirms cancellation without registration or a charge.
+- **Simulate timeout** keeps entry pending. Check the vehicle's movement
+  before choosing a confirmed outcome.
+
+If activation fails, **Retry saved outcome** uses the same reference and any
+recorded evidence. **Check current visit** reads the committed state. Missing
+terms or a conflicting vehicle identity require admin review. Migration
+`067b4ebd5626` leaves historical terms unknown on older visits and blocks
+downgrades that would destroy passage evidence or terms.
 
 Migration `189c18a4280c` preserves older visits without guessing their pricing
 category. It prevents a downgrade that would erase recorded entry checks.

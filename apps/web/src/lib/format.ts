@@ -7,7 +7,7 @@ const rupiah = new Intl.NumberFormat("id-ID", {
 export function formatRupiah(amount: number) {
   return rupiah.format(amount);
 }
-import type { MembershipBenefit } from "./api";
+import type { MembershipBenefit, ParkingRateInput } from "./api";
 
 export function formatMembershipBenefit(benefit: MembershipBenefit) {
   return benefit.benefit_type === "free"
@@ -28,4 +28,8 @@ export function formatJakartaTime(value: string) {
     timeStyle: "short",
     timeZone: "Asia/Jakarta",
   }).format(new Date(value));
+}
+
+export function rateLabel(rate: ParkingRateInput) {
+  return `${formatRupiah(rate.amount_rupiah)} ${rate.pricing_type === "flat" ? "per visit" : `per ${rate.duration_value} ${rate.duration_unit}`}`;
 }

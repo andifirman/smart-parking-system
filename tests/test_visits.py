@@ -15,11 +15,11 @@ from sqlalchemy.orm import Session
 from apps.api.app.models.auth import User
 from apps.api.app.models.vehicle import Vehicle, VehicleChange
 from apps.api.app.models.visit import ParkingVisit, VisitEvent
-from apps.api.app.schemas.visit import AuthorizeEntry, VisitCommand
+from apps.api.app.schemas.visit import AuthorizeEntry, EntrySnapshot, VisitCommand
 from apps.api.app.services.visit_service import apply_command
 from conftest import sign_in
 from test_memberships import configure, enroll
-from test_pricing import create_rate, select_default
+from test_pricing import create_rate, rate_body, select_default
 from test_vehicles import make_operator
 
 START = datetime(2025, 1, 1, tzinfo=timezone.utc)
@@ -42,6 +42,14 @@ def change(event, action):
         expected_version=event.version,
         occurred_at=event.occurred_at + timedelta(seconds=1),
         command=action,
+        entry_snapshot=EntrySnapshot(
+            rate={**rate_body(), "id": uuid4(), "version": 1},
+            registered_vehicle_id=None,
+            membership=None,
+            benefit=None,
+        )
+        if action == "confirm_entry"
+        else None,
         reason="Verified reversal" if action.startswith("cancel") else None,
     )
 

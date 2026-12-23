@@ -12,6 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from apps.api.app.models.auth import Base
@@ -47,6 +48,7 @@ class ParkingVisit(Base):
     vehicle_id: Mapped[UUID | None] = mapped_column(ForeignKey("vehicles.id"))
     # Readiness at authorization only. Passage determines the actual billing terms.
     entry_pricing: Mapped[str | None] = mapped_column(String(7))
+    entry_snapshot: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     state: Mapped[VisitState] = mapped_column(state_type)
     version: Mapped[int]
     entered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -57,6 +59,10 @@ class ParkingVisit(Base):
             "plate ~ '^[A-Z]{1,3}[0-9]{1,4}[A-Z]{0,3}$'", name="valid_visit_plate"
         ),
         CheckConstraint("version > 0", name="positive_visit_version"),
+        CheckConstraint(
+            "entry_snapshot IS NULL OR entered_at IS NOT NULL",
+            name="snapshot_after_entry",
+        ),
         CheckConstraint(
             "entry_pricing IN ('regular', 'member')", name="valid_entry_pricing"
         ),
@@ -106,4 +112,29 @@ class VisitEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     recorded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class EntryObservation(Base):
+    """Simulated movement evidence survives a failed visit transaction."""
+
+    __tablename__ = "entry_observations"
+
+    request_id: Mapped[UUID] = mapped_column(primary_key=True)
+    visit_id: Mapped[UUID] = mapped_column(ForeignKey("parking_visits.id"))
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    expected_version: Mapped[int]
+    outcome: Mapped[str] = mapped_column(String(8))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    snapshot: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "outcome IN ('passed', 'reversed', 'timeout')", name="entry_outcome"
+        ),
+        CheckConstraint("occurred_at <= recorded_at", name="entry_observation_order"),
+        Index("uq_entry_outcome", visit_id, (outcome == "timeout"), unique=True),
     )

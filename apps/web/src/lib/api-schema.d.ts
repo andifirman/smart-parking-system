@@ -618,6 +618,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/visits/{visit_id}/simulate-entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Simulate Entry */
+        post: operations["simulate_entry_api_visits__visit_id__simulate_entry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -784,6 +801,65 @@ export interface components {
             /** Recognizer */
             recognizer: string;
         };
+        /** EntryBenefit */
+        EntryBenefit: {
+            /**
+             * Benefit Type
+             * @enum {string}
+             */
+            benefit_type: "free" | "fixed" | "percentage";
+            /** Benefit Value */
+            benefit_value?: number | null;
+            /** Version */
+            version: number;
+        };
+        /** EntryMembership */
+        EntryMembership: {
+            /** Eligible */
+            eligible: boolean;
+            /**
+             * Expires On
+             * Format: date
+             */
+            expires_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Suspended */
+            suspended: boolean;
+            /** Version */
+            version: number;
+        };
+        /** EntryRate */
+        EntryRate: {
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /** Duration Unit */
+            duration_unit?: ("minutes" | "hours") | null;
+            /** Duration Value */
+            duration_value?: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Pricing Type
+             * @enum {string}
+             */
+            pricing_type: "flat" | "duration";
+            /** Version */
+            version: number;
+        };
         /** EntryRequest */
         EntryRequest: {
             /**
@@ -835,6 +911,8 @@ export interface components {
              * Format: uuid
              */
             request_id: string;
+            /** Simulation Enabled */
+            simulation_enabled: boolean;
             /**
              * State
              * @constant
@@ -847,6 +925,29 @@ export interface components {
              * Format: uuid
              */
             visit_id: string;
+        };
+        /** EntrySimulation */
+        EntrySimulation: {
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "passed" | "reversed" | "timeout";
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+        };
+        /** EntrySnapshot */
+        EntrySnapshot: {
+            benefit: components["schemas"]["EntryBenefit"] | null;
+            membership: components["schemas"]["EntryMembership"] | null;
+            rate: components["schemas"]["EntryRate"];
+            /** Registered Vehicle Id */
+            registered_vehicle_id: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1744,6 +1845,8 @@ export interface components {
             departed_at: string | null;
             /** Entered At */
             entered_at: string | null;
+            entry_review?: components["schemas"]["EntrySimulation"] | null;
+            entry_snapshot: components["schemas"]["EntrySnapshot"] | null;
             /**
              * Id
              * Format: uuid
@@ -3080,6 +3183,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    simulate_entry_api_visits__visit_id__simulate_entry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                visit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntrySimulation"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

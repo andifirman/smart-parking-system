@@ -9,12 +9,13 @@ identity, prices and receipts. Keep camera acquisition, inference, file I/O
 and physical movement outside that transaction.
 
 The [current camera workflow](../product/PRD.md#current-implementation) saves
-identification attempts and authorizes pending entry in Parking operations. Inspection stays local to the
+identification attempts, authorizes pending entry and supports simulated
+entry outcomes in Parking operations. Inspection stays local to the
 diagnostic workflow. The [visit service](../../apps/api/app/services/visit_service.py)
 implements the transition graph, persistence, concurrency and replay checks.
 Operational handlers must verify the business preconditions below and commit
-their effects in the same transaction. Passage, billing and settlement integrations
-remain planned.
+their effects in the same transaction. Physical passage sensing, checkout and
+settlement integrations remain planned.
 
 ## System boundary
 
@@ -147,6 +148,14 @@ flowchart TD
   return the original pending state and pricing category with
   `opening_authorized: false`, even after later transitions. Read the current
   visit before acting on a previously recorded result.
+- In development, `POST /api/visits/{visit_id}/simulate-entry` binds a request
+  ID, expected visit version and outcome to the original staff account.
+  The [entry service](../../apps/api/app/services/entry_service.py) records
+  timeout separately from the single definitive outcome. For a crossing, one
+  PostgreSQL statement reads the server time and effective terms. Evidence
+  commits first so a failed activation can reuse the same time and terms.
+  Activation commits the vehicle link, billing snapshot and event together.
+  A pending visit exposes unresolved evidence as `entry_review` on read.
 - A conflicting visit remains open. Resolve a mistaken read, recover a missed
   departure from evidence or hold for admin review. Repeat validation after
   resolution. Returning a pending record does not authorize another opening.
@@ -365,7 +374,7 @@ describe observable outcomes. These stages order dependencies, not completed wor
 | Stage | Gap to close | Minimum proof before advancing |
 | --- | --- | --- |
 | 1. Visit foundation | Implemented in the API and PostgreSQL | [Visit tests](../../tests/test_visits.py) cover the transition matrix, replay, concurrent writes, migration compatibility and rollback. |
-| 2. Entry | Identification and pending entry are implemented. Passage remains pending. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
+| 2. Entry | Identification, authorization and simulated passage are implemented. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
 | 3. Checkout | Existing arithmetic has no visit caller | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
 | 4. Settlement and departure | Only membership receipts exist | Race cash submission with cancellation, lose responses, replay Rp0 and independently confirm departure. |
 | 5. Recovery | Unresolved cases and operator intervention | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |

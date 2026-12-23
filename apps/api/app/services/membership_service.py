@@ -36,8 +36,12 @@ def today() -> date:
     return now().astimezone(JAKARTA).date()
 
 
+def is_eligible(member: Membership, day: date) -> bool:
+    return not member.suspended and member.start_date <= day <= member.expires_on
+
+
 def public_membership(member: Membership, day: date) -> MembershipPublic:
-    eligible = not member.suspended and member.start_date <= day <= member.expires_on
+    eligible = is_eligible(member, day)
     return MembershipPublic(
         id=member.id,
         vehicle=member.vehicle,

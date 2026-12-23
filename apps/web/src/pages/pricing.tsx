@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { AppHeader } from "@/components/app-header";
 import { MembershipSettingsPanel } from "@/pages/membership-settings";
-import { formatRupiah } from "@/lib/format";
+import { rateLabel } from "@/lib/format";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -50,10 +50,6 @@ import {
   type ParkingRatePage,
   type ParkingRateChanges,
 } from "@/lib/api";
-
-function rateLabel(rate: ParkingRateInput) {
-  return `${formatRupiah(rate.amount_rupiah)} ${rate.pricing_type === "flat" ? "per visit" : `per ${rate.duration_value} ${rate.duration_unit}`}`;
-}
 
 function RateForm({
   editing,

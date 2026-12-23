@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -12,6 +12,8 @@ from pydantic import (
 )
 
 from apps.api.app.models.visit import VisitState
+from apps.api.app.schemas.membership_config import MembershipBenefit
+from apps.api.app.schemas.pricing import ParkingRateInput
 from apps.api.app.schemas.vehicle import Plate, VehicleInput, VehicleUpdate
 
 
@@ -43,7 +45,46 @@ class AuthorizeEntry(VisitOperation):
         return value.strip()
 
 
+class EntrySimulation(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+    request_id: UUID
+    expected_version: Annotated[int, Field(strict=True, ge=1)]
+    outcome: Literal["passed", "reversed", "timeout"]
+
+
+class EntryRate(ParkingRateInput):
+    id: UUID
+    version: int
+
+
+class EntryMembership(BaseModel):
+    id: UUID
+    version: int
+    start_date: date
+    expires_on: date
+    suspended: bool
+    eligible: bool
+
+
+class EntryBenefit(MembershipBenefit):
+    version: int
+
+
+class EntrySnapshot(BaseModel):
+    rate: EntryRate
+    registered_vehicle_id: UUID | None
+    membership: EntryMembership | None
+    benefit: EntryBenefit | None
+
+    @model_validator(mode="after")
+    def validate_benefit(self):
+        if bool(self.membership and self.membership.eligible) != bool(self.benefit):
+            raise ValueError("Eligibility and entry benefit disagree.")
+        return self
+
+
 class VisitCommand(VisitOperation):
+    entry_snapshot: EntrySnapshot | None = None
     visit_id: UUID
     expected_version: Annotated[int, Field(strict=True, ge=1)]
     command: Literal[
@@ -56,7 +97,9 @@ class VisitCommand(VisitOperation):
     ]
 
     @model_validator(mode="after")
-    def require_cancellation_reason(self):
+    def validate_evidence(self):
+        if (self.command == "confirm_entry") != (self.entry_snapshot is not None):
+            raise ValueError("Only confirmed entry requires a financial snapshot.")
         if self.command in ("cancel_entry", "cancel_checkout") and not self.reason:
             raise ValueError("Record a reason for cancellation.")
         return self
@@ -73,3 +116,5 @@ class VisitPublic(BaseModel):
     version: int
     entered_at: datetime | None
     departed_at: datetime | None
+    entry_snapshot: EntrySnapshot | None
+    entry_review: EntrySimulation | None = None

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle, ScanLine } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { CameraPanel, SensorStrip } from "@/components/camera-panel";
+import { EntryPassage } from "@/components/entry-passage";
 import { CapturePlateReview } from "@/components/capture-plate-review";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -291,25 +292,7 @@ export function OperationsPage() {
                       : "Saving review…"}
                 </span>
               ) : entry ? (
-                <>
-                  <Badge
-                    variant={entry.opening_authorized ? "accept" : "review"}
-                  >
-                    {entry.opening_authorized
-                      ? "Entry authorized"
-                      : "Entry already recorded"}
-                  </Badge>
-                  <strong className="plate-number">{entry.plate}</strong>
-                  <span>
-                    {entry.entry_pricing === "member"
-                      ? "Member benefit available"
-                      : "Regular rate"}{" "}
-                    · Visit #{entry.visit_id.slice(0, 8)}
-                  </span>
-                  {entry.opening_authorized
-                    ? "Pending entry. Passage has not been confirmed."
-                    : "No new opening authorized. Check the existing visit before proceeding."}
-                </>
+                <EntryPassage entry={entry} onNext={reset} />
               ) : attempt?.status === "DENIED" ? (
                 <>
                   <Badge variant="reject">Entry denied</Badge>Plate could not be
@@ -406,7 +389,7 @@ export function OperationsPage() {
                     : "Cannot verify · Hold exit"}
                 </Button>
               )}
-              {locked && !pending && (
+              {locked && !pending && !entry && (
                 <Button
                   variant={
                     !canAdmit && (resolved || ready) ? "default" : "outline"
@@ -418,9 +401,11 @@ export function OperationsPage() {
               )}
             </div>
             <p className="recognition-note">
-              {direction === "exit"
-                ? "Plate identification only. Access requires separate validation."
-                : "Entry authorization does not open a physical barrier or start billing."}
+              {entry?.simulation_enabled
+                ? "Simulation only. No physical barrier will move."
+                : direction === "exit"
+                  ? "Plate identification only. Access requires separate validation."
+                  : "Entry authorization does not open a physical barrier or start billing."}
             </p>
           </aside>
         </div>

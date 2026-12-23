@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from apps.api.app.core.config import get_settings
 from apps.api.app.models.auth import User
 from apps.api.app.models.plate_attempt import PlateAttempt
 from apps.api.app.models.visit import ParkingVisit, VisitEvent
@@ -159,6 +160,7 @@ def authorize_entry(
         version=event.version,
         entry_pricing=visit.entry_pricing,
         opening_authorized=False,
+        simulation_enabled=not get_settings().production,
     )
     db.commit()
     result.opening_authorized = previous is None
