@@ -1,3 +1,5 @@
+import type { MembershipBenefit, ParkingRateInput } from "./api";
+
 const rupiah = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -7,7 +9,6 @@ const rupiah = new Intl.NumberFormat("id-ID", {
 export function formatRupiah(amount: number) {
   return rupiah.format(amount);
 }
-import type { MembershipBenefit, ParkingRateInput } from "./api";
 
 export function formatMembershipBenefit(benefit: MembershipBenefit) {
   return benefit.benefit_type === "free"
@@ -31,5 +32,13 @@ export function formatJakartaTime(value: string) {
 }
 
 export function rateLabel(rate: ParkingRateInput) {
-  return `${formatRupiah(rate.amount_rupiah)} ${rate.pricing_type === "flat" ? "per visit" : `per ${rate.duration_value} ${rate.duration_unit}`}`;
+  const price = formatRupiah(rate.amount_rupiah);
+  if (rate.pricing_type === "flat") return `${price} per visit`;
+  const block =
+    rate.duration_value === 1
+      ? rate.duration_unit === "hours"
+        ? "hour"
+        : "minute"
+      : `${rate.duration_value} ${rate.duration_unit}`;
+  return `${price} per ${block}`;
 }

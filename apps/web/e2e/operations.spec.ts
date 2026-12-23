@@ -646,3 +646,129 @@ test("manual exit stays on hold for pending entry or disputed identity and clear
   await expect(page.getByText("Review this attempt.")).toBeVisible();
   await expect(page.getByText("Registered D456CC")).toHaveCount(0);
 });
+
+test("checkout reuses a lost request, shows server totals and requires verified cancellation", async ({
+  page,
+}, info) => {
+  const visit = {
+    id: "3802d574-49dc-4d8e-8194-e62bc8ae9fb4",
+    plate: "D123BB",
+    lane: "entry-1",
+    entered_at: "2025-01-01T01:00:00Z",
+    entry_snapshot: {
+      rate: {
+        name: "Hourly",
+        pricing_type: "duration",
+        duration_value: 1,
+        duration_unit: "hours",
+        amount_rupiah: 5000,
+      },
+      benefit: { benefit_type: "percentage", benefit_value: 25 },
+    },
+  };
+  let version = 2;
+  let previous: Record<string, unknown> | undefined;
+  const bill = {
+    id: "",
+    visit_id: visit.id,
+    confirmed_at: "2025-01-01T02:59:00Z",
+    billable_microseconds: 7140000000,
+    regular_rupiah: 10000,
+    discount_rupiah: 2500,
+    payable_rupiah: 7500,
+  };
+  const exit = { plate: visit.plate, direction: "exit", lane: "exit-1" };
+  await page.route("**/api/operations/*/review", (route) =>
+    route.fulfill({
+      json: {
+        ...exit,
+        id: "exit",
+        status: "VERIFIED",
+        source: "MANUAL",
+        reads: [],
+      },
+    }),
+  );
+  await page.route("**/api/operations/*/exit", (route) =>
+    route.fulfill({
+      json: {
+        action: version === 3 ? "resume_checkout" : "checkout",
+        visit: {
+          ...visit,
+          version,
+          state: version === 3 ? "CHECKOUT_PENDING" : "ACTIVE",
+        },
+        can_cancel: version === 3,
+        checkout: version === 3 ? bill : null,
+      },
+    }),
+  );
+  await page.route("**/api/operations/*/checkout", (route) => {
+    const data = route.request().postDataJSON();
+    expect(data).toEqual({
+      ...exit,
+      expected_version: 2,
+      visit_id: visit.id,
+      request_id: expect.any(String),
+    });
+    expect(route.request().headers()["x-csrf-token"]).toBe(
+      authSession.csrf_token,
+    );
+    if (!previous) {
+      previous = data;
+      version = 3;
+      bill.id = data.request_id;
+      return route.abort("failed");
+    }
+    expect(data).toEqual(previous);
+    return route.fulfill({
+      json: { state: "CHECKOUT_PENDING", version, checkout: bill },
+    });
+  });
+  await page.route("**/api/operations/*/checkout/cancel", (route) => {
+    const data = route.request().postDataJSON();
+    expect(data).toEqual({
+      ...exit,
+      expected_version: 3,
+      visit_id: visit.id,
+      checkout_id: bill.id,
+      request_id: expect.any(String),
+      unpaid_confirmed: true,
+      reason: "Staying longer",
+    });
+    expect(data.request_id).not.toBe(bill.id);
+    version = 4;
+    return route.fulfill({
+      json: { state: "ACTIVE", version, checkout: bill },
+    });
+  });
+  await page.goto("/operations");
+  await page.getByRole("radio", { name: "Exit" }).click();
+  await input(page, "Exit").fill(visit.plate);
+  await button(page, "Verify plate").click();
+  await button(page, "Find open visit").click();
+  await button(page, "Confirm checkout").click();
+  await button(page, "Retry checkout request").click();
+  const frozen = page.getByRole("region", { name: "Frozen bill" });
+  await expect(page.getByText(/Hourly.*5.000 per hour/)).toBeVisible();
+  await expect(frozen).toContainText("1h 59m 0s");
+  await expect(frozen).toContainText(/10.000.*2.500.*7.500/);
+  await expect(button(page, "Confirm checkout")).toHaveCount(0);
+  await page.screenshot({
+    path: `../../.impeccable/review/checkout-${info.project.name}.png`,
+    fullPage: true,
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await button(page, "Cancel checkout").click();
+  await page.getByLabel("Cancellation reason").fill("Staying longer");
+  await expect(button(page, "Confirm cancellation")).toBeDisabled();
+  await page.getByRole("checkbox", { name: /verified no payment/ }).click();
+  await button(page, "Confirm cancellation").click();
+  await expect(button(page, "Confirm checkout")).toBeVisible();
+  await expect(frozen).toHaveCount(0);
+  expect(version).toBe(4);
+});

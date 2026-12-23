@@ -3,6 +3,7 @@ from enum import StrEnum
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     Enum,
@@ -138,3 +139,48 @@ class EntryObservation(Base):
         CheckConstraint("occurred_at <= recorded_at", name="entry_observation_order"),
         Index("uq_entry_outcome", visit_id, (outcome == "timeout"), unique=True),
     )
+
+
+class ParkingCheckout(Base):
+    __tablename__ = "parking_checkouts"
+
+    # Each confirmation event identifies one immutable quote, including after cancellation.
+    id: Mapped[UUID] = mapped_column(
+        ForeignKey("parking_visit_events.request_id"), primary_key=True
+    )
+    visit_id: Mapped[UUID] = mapped_column(ForeignKey("parking_visits.id"))
+    exit_attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plate_attempts.id")
+    )
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    billable_microseconds: Mapped[int] = mapped_column(BigInteger)
+    regular_rupiah: Mapped[int] = mapped_column(BigInteger)
+    discount_rupiah: Mapped[int] = mapped_column(BigInteger)
+    payable_rupiah: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(16), default="unpaid")
+    cancellation_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("parking_visit_events.request_id"), unique=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "billable_microseconds >= 0 AND payable_rupiah >= 0 AND discount_rupiah >= 0 "
+            "AND regular_rupiah = payable_rupiah + discount_rupiah",
+            name="valid_checkout_totals",
+        ),
+        CheckConstraint(
+            "status IN ('unpaid', 'payment_pending', 'settled', 'cancelled') AND "
+            "(status = 'cancelled') = (cancellation_id IS NOT NULL)",
+            name="valid_checkout_status",
+        ),
+        Index(
+            "uq_current_checkout",
+            visit_id,
+            unique=True,
+            postgresql_where=cancellation_id.is_(None),
+        ),
+    )
+
+    @property
+    def can_cancel(self) -> bool:
+        return self.status == "unpaid" and self.payable_rupiah > 0

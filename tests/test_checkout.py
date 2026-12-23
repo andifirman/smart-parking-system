@@ -1,0 +1,277 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from threading import Barrier
+from types import SimpleNamespace
+from uuid import UUID, uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import func, literal, select
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from apps.api.app import main
+from apps.api.app.models.visit import ParkingCheckout, ParkingVisit, VisitEvent
+from apps.api.app.services import entry_service, membership_service, operations
+from conftest import sign_in
+from test_exit import advance, enter, exit_check
+from test_memberships import configure, enroll
+from test_pricing import create_rate, select_default
+from test_vehicles import make_operator
+
+START = datetime.fromisoformat("2025-01-01T08:00:00+07:00")
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    instant = START
+    monkeypatch.setattr(operations, "now", lambda: instant)
+    monkeypatch.setattr(membership_service, "now", lambda: instant)
+    monkeypatch.setattr(
+        entry_service,
+        "func",
+        SimpleNamespace(statement_timestamp=lambda: literal(instant)),
+    )
+
+    def move(**elapsed):
+        nonlocal instant
+        instant = START + timedelta(**elapsed)
+
+    return move
+
+
+def setup_visit(client, **terms):
+    rate = create_rate(client, **{"duration_value": 1, **terms})
+    select_default(client, rate).raise_for_status()
+    visit = enter(client)
+    url, body = exit_check(client)
+    return (
+        visit,
+        url.removesuffix("exit") + "checkout",
+        {
+            **body,
+            "visit_id": visit["id"],
+            "expected_version": visit["version"],
+            "request_id": str(uuid4()),
+        },
+    )
+
+
+def cancellation(body, confirmed):
+    return {
+        **body,
+        "request_id": str(uuid4()),
+        "checkout_id": confirmed["checkout"]["id"],
+        "expected_version": confirmed["version"],
+        "unpaid_confirmed": True,
+        "reason": "Vehicle remains parked",
+    }
+
+
+def test_frozen_bill_cancel_and_reprice_from_original_entry(
+    admin_client, clock, database
+):
+    client = admin_client
+    visit, url, body = setup_visit(client)
+    clock(minutes=119)
+    first = client.post(url, json=body).json()
+    quote = first["checkout"]
+    assert first["state"] == "CHECKOUT_PENDING" and quote["payable_rupiah"] == 10000
+    assert datetime.fromisoformat(quote["confirmed_at"]) == START + timedelta(
+        minutes=119
+    )
+    assert quote["billable_microseconds"] == 119 * 60 * 1000000
+    clock(minutes=121)
+    another, read = exit_check(client)
+    resumed = client.post(another, json=read).json()
+    assert resumed["checkout"] == quote and resumed["can_cancel"]
+    assert client.post(url, json=body).json() == first
+    cancel = cancellation(body, first)
+    result = client.post(url + "/cancel", json=cancel).json()
+    assert result["state"] == "ACTIVE" and result["checkout"] == quote
+    current = client.get(f"/api/visits/{visit['id']}").json()
+    assert current == {**visit, "version": result["version"]}
+    clock(minutes=123)
+    replacement = {
+        **body,
+        "request_id": str(uuid4()),
+        "expected_version": current["version"],
+    }
+    second = client.post(url, json=replacement).json()
+    assert second["checkout"]["payable_rupiah"] == 15000
+    assert second["checkout"]["id"] != quote["id"]
+    assert client.post(url, json=body).json() == first
+    assert client.post(url + "/cancel", json=cancel).json() == result
+    for bad in [
+        {"request_id": str(uuid4())},
+        {"reason": "changed"},
+        {"request_id": str(uuid4()), "expected_version": second["version"]},
+    ]:
+        assert client.post(url + "/cancel", json={**cancel, **bad}).status_code == 409
+    assert client.post(another, json=read).json()["checkout"] == second["checkout"]
+    with Session(database[0]) as db:
+        old = db.get(ParkingCheckout, UUID(quote["id"]))
+        assert old.status == "cancelled" and old.cancellation_id == UUID(
+            cancel["request_id"]
+        )
+        event = db.get(VisitEvent, old.cancellation_id)
+        assert event.reason == cancel["reason"] and event.actor_id == database[1]
+        assert db.scalar(select(func.count()).select_from(ParkingCheckout)) == 2
+    with pytest.raises(DBAPIError, match="checkout history"):
+        command.downgrade(Config("alembic.ini"), "067b4ebd5626")
+
+
+@pytest.mark.parametrize(
+    "elapsed,regular",
+    [
+        ({}, 5000),
+        ({"hours": 1}, 5000),
+        ({"hours": 1, "microseconds": 1}, 10000),
+        ({"hours": 2}, 10000),
+    ],
+)
+def test_started_blocks(admin_client, clock, elapsed, regular):
+    _, url, body = setup_visit(admin_client)
+    clock(**elapsed)
+    quote = admin_client.post(url, json=body).json()["checkout"]
+    assert quote["regular_rupiah"] == quote["payable_rupiah"] == regular
+    assert quote["discount_rupiah"] == 0
+
+
+@pytest.mark.parametrize(
+    "benefit,value,payable",
+    [
+        ("free", None, 0),
+        ("fixed", 2500, 7501),
+        ("fixed", 12000, 0),
+        ("percentage", 10, 9001),
+    ],
+)
+def test_flat_and_original_member_terms(admin_client, clock, benefit, value, payable):
+    client = admin_client
+    configure(client, benefit_type=benefit, benefit_value=value)
+    payment = enroll(client)
+    visit, url, body = setup_visit(
+        client,
+        pricing_type="flat",
+        duration_value=None,
+        duration_unit=None,
+        amount_rupiah=10001,
+    )
+    configure(client, version=1, benefit_type="percentage", benefit_value=75)
+    client.patch(
+        f"/api/memberships/{payment['membership_id']}/status",
+        json={"expected_version": 1, "suspended": True},
+    ).raise_for_status()
+    select_default(
+        client,
+        create_rate(client, amount_rupiah=8000),
+        visit["entry_snapshot"]["rate"]["id"],
+    ).raise_for_status()
+    clock(days=50)
+    saved = client.post(url, json=body).json()
+    bill = saved["checkout"]
+    assert bill["regular_rupiah"] == 10001
+    assert (
+        bill["discount_rupiah"] == 10001 - payable and bill["payable_rupiah"] == payable
+    )
+    if not payable:
+        assert (
+            client.post(url + "/cancel", json=cancellation(body, saved)).status_code
+            == 409
+        )
+
+
+def test_rejects_forged_terms_and_unverified_or_uncertain_cancellation(
+    admin_client, clock, database
+):
+    client = admin_client
+    visit, url, body = setup_visit(client)
+    for invalid in [
+        {"confirmed_at": START.isoformat()},
+        {"payable_rupiah": 1},
+        {"expected_version": True},
+        {"direction": "entry"},
+    ]:
+        assert client.post(url, json={**body, **invalid}).status_code == 422
+    for bad in [{"expected_version": 10}, {"visit_id": str(uuid4())}, {"plate": "B2"}]:
+        assert client.post(url, json={**body, **bad}).status_code == 409
+    make_operator(database)
+    sign_in(client, "operator@example.com")
+    assert client.post(url, json=body).status_code == 404
+    sign_in(client)
+    assert (
+        client.post(url, json=body, headers={"X-CSRF-Token": "wrong"}).status_code
+        == 403
+    )
+    saved = client.post(url, json=body).json()
+    cancel = cancellation(body, saved)
+    for invalid in [
+        {"unpaid_confirmed": False},
+        {"unpaid_confirmed": 1},
+        {"reason": " "},
+        {"reason": None},
+    ]:
+        assert (
+            client.post(url + "/cancel", json={**cancel, **invalid}).status_code == 422
+        )
+    with Session(database[0]) as db, db.begin():
+        db.get(ParkingCheckout, UUID(cancel["checkout_id"])).status = "payment_pending"
+    assert client.post(url + "/cancel", json=cancel).status_code == 409
+    check, read = exit_check(client)
+    assert not client.post(check, json=read).json()["can_cancel"]
+    advance(database, visit, "settle_checkout")
+    assert client.post(url + "/cancel", json=cancel).status_code == 409
+
+
+@pytest.mark.parametrize("replay", [True, False])
+def test_concurrent_confirmation(admin_client, clock, database, replay):
+    _, url, body = setup_visit(admin_client)
+    other, _ = exit_check(admin_client)
+    barrier = Barrier(2)
+
+    def send(client, path, request):
+        barrier.wait(timeout=5)
+        return client.post(path, json=request)
+
+    with (
+        TestClient(main.app, headers={"Origin": "http://testserver"}) as second,
+        ThreadPoolExecutor(2) as pool,
+    ):
+        sign_in(second)
+        results = list(
+            pool.map(
+                send,
+                [admin_client, second],
+                [url, url if replay else other.removesuffix("exit") + "checkout"],
+                [body, body if replay else {**body, "request_id": str(uuid4())}],
+            )
+        )
+    assert sorted(r.status_code for r in results) == (
+        [200, 200] if replay else [200, 409]
+    )
+    if replay:
+        assert results[0].json() == results[1].json()
+    with Session(database[0]) as db:
+        assert db.scalar(select(func.count()).select_from(ParkingCheckout)) == 1
+        assert db.scalar(select(func.count()).select_from(VisitEvent)) == 3
+
+
+def test_failed_commit_leaves_no_quote_or_transition(
+    admin_client, clock, database, monkeypatch
+):
+    _, url, body = setup_visit(admin_client)
+
+    def fail(db):
+        raise SQLAlchemyError("commit failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "commit", fail)
+        assert admin_client.post(url, json=body).status_code == 503
+    with Session(database[0]) as db:
+        assert db.scalar(select(ParkingCheckout)) is None
+        assert db.scalar(select(ParkingVisit.state)) == "ACTIVE"
+        assert db.get(VisitEvent, UUID(body["request_id"])) is None
+    assert admin_client.post(url, json=body).status_code == 200

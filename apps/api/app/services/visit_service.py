@@ -4,6 +4,7 @@ Only domain handlers may issue these commands after checking passage, checkout
 or payment evidence. Do not expose a generic state mutation route.
 """
 
+from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID
 
@@ -16,14 +17,24 @@ from apps.api.app.models.auth import User
 from apps.api.app.models.vehicle import Vehicle
 from apps.api.app.models.visit import (
     EntryObservation,
+    ParkingCheckout,
     ParkingVisit,
     VisitEvent,
     VisitState,
 )
 from apps.api.app.schemas.vehicle import VehicleInput
-from apps.api.app.schemas.visit import AuthorizeEntry, VisitCommand
+from apps.api.app.schemas.visit import (
+    AuthorizeEntry,
+    CheckoutCommand,
+    EntrySnapshot,
+    VisitCommand,
+)
 from apps.api.app.services import membership_service
-from apps.api.app.services.pricing_service import current_default
+from apps.api.app.services.membership_config_service import apply_membership_benefit
+from apps.api.app.services.pricing_service import (
+    calculate_parking_charge,
+    current_default,
+)
 from apps.api.app.services.vehicle_service import lock_plate, register_vehicle
 
 TRANSITIONS = {
@@ -53,6 +64,29 @@ def _entry_pricing(db: Session, vehicle: Vehicle | None) -> str:
             409, "Review membership settings. The entry benefit is unavailable."
         )
     return "member"
+
+
+def _freeze_checkout(visit: ParkingVisit, body: VisitCommand) -> ParkingCheckout:
+    if not visit.entry_snapshot:
+        raise HTTPException(409, "Entry terms are missing. Review this visit.")
+    terms = EntrySnapshot.model_validate(visit.entry_snapshot)
+    elapsed = body.occurred_at - visit.entered_at
+    regular = calculate_parking_charge(terms.rate, elapsed)
+    payable = (
+        apply_membership_benefit(regular, terms.benefit) if terms.benefit else regular
+    )
+    return ParkingCheckout(
+        id=body.request_id,
+        visit_id=visit.id,
+        exit_attempt_id=body.exit_attempt_id
+        if isinstance(body, CheckoutCommand)
+        else None,
+        confirmed_at=body.occurred_at,
+        billable_microseconds=elapsed // timedelta(microseconds=1),
+        regular_rupiah=regular,
+        discount_rupiah=regular - payable,
+        payable_rupiah=payable,
+    )
 
 
 def lock_reference(db: Session, request_id: UUID):
@@ -93,6 +127,7 @@ def apply_command(
     ):
         raise HTTPException(409, "This reference belongs to another entry observation.")
     before, after = TRANSITIONS[body.command]
+    checkout = None
     if body.occurred_at > db.scalar(select(func.clock_timestamp())):
         raise HTTPException(409, "Parking events cannot occur in the future.")
     if isinstance(body, AuthorizeEntry):
@@ -115,12 +150,12 @@ def apply_command(
             raise HTTPException(404, "Parking visit not found.")
         if visit.state != before or visit.version != body.expected_version:
             raise HTTPException(409, "Invalid transition or outdated parking visit.")
-        last_time = db.scalar(
-            select(VisitEvent.occurred_at).where(
+        last = db.scalar(
+            select(VisitEvent).where(
                 VisitEvent.visit_id == visit.id, VisitEvent.version == visit.version
             )
         )
-        if last_time is None or body.occurred_at < last_time:
+        if last is None or body.occurred_at < last.occurred_at:
             raise HTTPException(409, "Check parking event order before continuing.")
         if (
             before == VisitState.PENDING_ENTRY
@@ -147,6 +182,29 @@ def apply_command(
             visit.vehicle_id = vehicle.id
             visit.entered_at = body.occurred_at
             visit.entry_snapshot = snapshot.model_dump(mode="json")
+        elif body.command == "confirm_checkout":
+            checkout = _freeze_checkout(visit, body)
+        elif before == VisitState.CHECKOUT_PENDING:
+            checkout = db.get(
+                ParkingCheckout,
+                last.request_id,
+                with_for_update=True,
+                populate_existing=True,
+            )
+            if (
+                not checkout
+                or checkout.visit_id != visit.id
+                or checkout.status in ("settled", "cancelled")
+                or (
+                    isinstance(body, CheckoutCommand)
+                    and checkout.id != body.checkout_id
+                )
+            ):
+                raise HTTPException(409, "Checkout changed. Recheck the current visit.")
+            if body.command == "cancel_checkout" and not checkout.can_cancel:
+                raise HTTPException(
+                    409, "Only a verified unpaid checkout can be cancelled."
+                )
         elif body.command == "confirm_departure":
             visit.departed_at = body.occurred_at
         visit.version += 1
@@ -179,4 +237,13 @@ def apply_command(
     )
     db.add(event)
     db.flush()
+    if checkout:
+        if body.command == "confirm_checkout":
+            db.add(checkout)
+        elif body.command == "cancel_checkout":
+            checkout.status = "cancelled"
+            checkout.cancellation_id = event.request_id
+        else:
+            checkout.status = "settled"
+        db.flush()
     return event

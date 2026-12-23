@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle, ScanLine } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { CameraPanel, SensorStrip } from "@/components/camera-panel";
-import { ExitReview } from "@/components/exit-review";
+import { CheckoutActions, ExitReview } from "@/components/exit-review";
 import { EntryPassage } from "@/components/entry-passage";
 import { CapturePlateReview } from "@/components/capture-plate-review";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,11 +15,15 @@ import {
   type CaptureDirection,
 } from "@/hooks/use-inspection";
 import {
+  ApiError,
   healthOptions,
   request,
   sensorOptions,
   type AnprResult,
   type CaptureResult,
+  type CancelCheckoutRequest,
+  type CheckoutRequest,
+  type CheckoutResult,
   type EntryRequest,
   type EntryResult,
   type ExitRequest,
@@ -27,6 +31,8 @@ import {
   type PlateAttempt,
   type PlateReview,
 } from "@/lib/api";
+
+type CheckoutAction = CheckoutRequest | CancelCheckoutRequest;
 
 export function OperationsPage() {
   const camera = useCamera();
@@ -36,6 +42,7 @@ export function OperationsPage() {
   const [id, setId] = useState(() => crypto.randomUUID());
   const [attempt, setAttempt] = useState<PlateAttempt>();
   const [exit, setExit] = useState<ExitResult>();
+  const [checkoutRetry, setCheckoutRetry] = useState<CheckoutAction>();
   const [entry, setEntry] = useState<EntryResult>();
   const [entryRequestId, setEntryRequestId] = useState(() =>
     crypto.randomUUID(),
@@ -44,7 +51,7 @@ export function OperationsPage() {
   const [editing, setEditing] = useState(false);
   const [arrival, setArrival] = useState(false);
   const [pending, setPending] = useState<
-    "capture" | "review" | CaptureDirection | null
+    "capture" | "review" | "checkout" | CaptureDirection | null
   >(null);
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -80,6 +87,7 @@ export function OperationsPage() {
     setAttempt(undefined);
     setEntry(undefined);
     setExit(undefined);
+    setCheckoutRetry(undefined);
     setEntryRequestId(crypto.randomUUID());
     setResult(undefined);
     setError("");
@@ -87,18 +95,41 @@ export function OperationsPage() {
     setEditing(false);
   }
 
-  async function submit(action?: PlateReview | CaptureDirection) {
+  async function submit(
+    action?: PlateReview | CaptureDirection | CheckoutAction,
+  ) {
     if (active.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
+    const checkout =
+      typeof action === "object" && "visit_id" in action ? action : undefined;
     setPending(
-      typeof action === "string" ? action : action ? "review" : "capture",
+      checkout
+        ? "checkout"
+        : typeof action === "string"
+          ? action
+          : action
+            ? "review"
+            : "capture",
     );
+    setCheckoutRetry(undefined);
     setExit(undefined);
     setError("");
     const url = `/api/operations/${id}`;
+    const json = (body: unknown) => ({
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
     try {
+      if (checkout) {
+        const path = "checkout_id" in checkout ? "checkout/cancel" : "checkout";
+        await request<CheckoutResult>(`${url}/${path}`, json(checkout));
+        // A replay can return an earlier event. Only show the current visit.
+        action = "exit";
+      }
       if (typeof action === "string") {
         if (
           !canCheck ||
@@ -120,12 +151,7 @@ export function OperationsPage() {
                 plate: attempt.plate,
               }
             : { direction: action, lane: "exit-1", plate: attempt.plate };
-        const options = {
-          method: "POST",
-          signal,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        };
+        const options = json(body);
         if (action === "entry") {
           const saved = await request<EntryResult>(`${url}/entry`, options);
           if (!signal.aborted) setEntry(saved);
@@ -134,12 +160,10 @@ export function OperationsPage() {
           if (!signal.aborted) setExit(matched);
         }
       } else if (action) {
-        const saved = await request<PlateAttempt>(`${url}/review`, {
-          method: "POST",
-          signal,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(action),
-        });
+        const saved = await request<PlateAttempt>(
+          `${url}/review`,
+          json(action),
+        );
         if (!signal.aborted) setAttempt(saved);
       } else {
         const image = await camera.capture();
@@ -162,6 +186,12 @@ export function OperationsPage() {
         }
       }
     } catch (cause) {
+      if (
+        !signal.aborted &&
+        checkout &&
+        (!(cause instanceof ApiError) || cause.status >= 500)
+      )
+        setCheckoutRetry(checkout);
       if (!signal.aborted)
         setError(
           cause instanceof Error
@@ -306,7 +336,9 @@ export function OperationsPage() {
                       ? "Checking entry…"
                       : pending === "exit"
                         ? "Finding open visit…"
-                        : "Saving review…"}
+                        : pending === "checkout"
+                          ? "Checking checkout…"
+                          : "Saving review…"}
                 </span>
               ) : entry ? (
                 <EntryPassage entry={entry} onNext={reset} />
@@ -384,6 +416,18 @@ export function OperationsPage() {
               />
             )}
             <div className="operation-actions">
+              {exit && attempt?.plate && (
+                <CheckoutActions
+                  match={exit}
+                  plate={attempt.plate}
+                  submit={(body) => void submit(body)}
+                />
+              )}
+              {checkoutRetry && (
+                <Button onClick={() => void submit(checkoutRetry)}>
+                  Retry checkout request
+                </Button>
+              )}
               {canCheck && (
                 <Button
                   disabled={!!pending}
@@ -399,18 +443,22 @@ export function OperationsPage() {
                       : "Authorize entry"}
                 </Button>
               )}
-              {ready && !entry && !pending && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setExit(undefined);
-                    setError("");
-                    setEditing(true);
-                  }}
-                >
-                  Correct plate
-                </Button>
-              )}
+              {ready &&
+                !entry &&
+                !pending &&
+                !checkoutRetry &&
+                !exit?.checkout && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setExit(undefined);
+                      setError("");
+                      setEditing(true);
+                    }}
+                  >
+                    Correct plate
+                  </Button>
+                )}
               {!resolved && !ready && (
                 <Button
                   variant="ghost"

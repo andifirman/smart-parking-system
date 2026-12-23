@@ -11,7 +11,8 @@ parking benefit. Staff can enroll and renew memberships with full cash recording
 validity dates, suspension and payment history. Parking operations validates
 entry and matches exit plates to open visits. Development supports simulated
 passage, cancellation and timeout.
-Checkout, parking settlement, RTSP and barrier control remain future work.
+Staff can confirm checkout and cancel a verified unpaid bill. Parking
+settlement, RTSP and barrier control remain future work.
 
 The [product requirements](docs/product/PRD.md) distinguish today's features
 from the software MVP and its acceptance criteria. The proposed
@@ -171,7 +172,7 @@ Amounts are whole, nonnegative rupiah. Duration rules use a positive whole numbe
 of minutes or hours. Each started block is charged in full, with at least one
 block for a recorded visit: Rp5,000 per 6 hours costs Rp5,000 at exactly 6 hours
 and Rp10,000 immediately afterward. Flat rates charge once regardless of duration.
-Visits retain the rate at entry. Checkout integration is pending.
+Checkout uses the rate and applicable benefit saved at entry.
 
 **History** retains each version's terms, actor and time, including default
 selections. Updates reject stale versions; concurrent default selection cannot
@@ -412,6 +413,23 @@ plate, original reads, source, lane and Jakarta entry time where available.
 **Recheck visit** refreshes the current state without changing the visit.
 A new stay requires a fresh exit attempt. Matching does not create a checkout,
 take payment or authorize departure.
+
+### Confirm or cancel checkout
+
+After matching the physical vehicle to its active visit, select **Confirm
+checkout**. The server freezes the bill at confirmation. The panel shows
+billable time, regular charge, membership discount and whole rupiah due.
+**Recheck visit** retrieves the same bill. If the response is lost, **Retry
+checkout request** reuses its reference.
+
+Use **Cancel checkout** only after verifying no payment was received or is
+pending. Record the reason and confirm the check. The original visit resumes
+with its entry time and terms intact. The next checkout has a new reference
+and includes all time since entry, including the cancelled checkout period.
+
+Payment collection and automatic Rp0 settlement are pending. A frozen bill
+does not grant permission to leave. Migration `be35274cbfa5` preserves
+earlier visits and prevents a downgrade from erasing checkout history.
 
 ## Inspection camera and Arduino trigger
 

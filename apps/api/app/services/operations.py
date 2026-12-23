@@ -8,9 +8,18 @@ from apps.api.app.core.config import get_settings
 from apps.api.app.models.auth import User
 from apps.api.app.models.plate_attempt import PlateAttempt
 from apps.api.app.models.vehicle import Vehicle
-from apps.api.app.models.visit import OPEN_STATES, ParkingVisit, VisitEvent, VisitState
+from apps.api.app.models.visit import (
+    OPEN_STATES,
+    ParkingCheckout,
+    ParkingVisit,
+    VisitEvent,
+    VisitState,
+)
 from apps.api.app.schemas.operations import (
     MAX_READS,
+    CancelCheckoutRequest,
+    CheckoutRequest,
+    CheckoutResult,
     Direction,
     EntryRequest,
     EntryResult,
@@ -20,10 +29,14 @@ from apps.api.app.schemas.operations import (
     PlateReview,
 )
 from apps.api.app.schemas.responses import AnprResult
-from apps.api.app.schemas.visit import AuthorizeEntry
+from apps.api.app.schemas.visit import AuthorizeEntry, CheckoutCommand
 from apps.api.app.services.auth_service import now
 from apps.api.app.services.entry_service import public_visit
-from apps.api.app.services.visit_service import TRANSITIONS, apply_command
+from apps.api.app.services.visit_service import (
+    TRANSITIONS,
+    apply_command,
+    lock_reference,
+)
 from parking_vision.recognition.plates import PLATE_PATTERN, normalize_plate_text
 
 
@@ -112,10 +125,21 @@ def review_plate(
         if attempt.plate != body.plate:
             raise HTTPException(409, "This review has already been resolved.")
         return attempt
-    if attempt.status == "READY" and db.scalar(
-        select(ParkingVisit.id).where(ParkingVisit.attempt_id == attempt.id)
-    ):
-        raise HTTPException(409, "Entry already recorded. Review the existing visit.")
+    if attempt.status == "READY":
+        if db.scalar(
+            select(ParkingVisit.id).where(ParkingVisit.attempt_id == attempt.id)
+        ):
+            raise HTTPException(
+                409, "Entry already recorded. Review the existing visit."
+            )
+        if db.scalar(
+            select(ParkingCheckout.id).where(
+                ParkingCheckout.exit_attempt_id == attempt.id
+            )
+        ):
+            raise HTTPException(
+                409, "Checkout already recorded. Start a new exit review."
+            )
     attempt.plate = body.plate
     if body.plate is None:
         attempt.status = "DENIED" if body.direction == "entry" else "HELD"
@@ -182,11 +206,14 @@ def authorize_entry(
 def match_exit(
     db: Session, attempt_id: UUID, actor: User, body: ExitRequest
 ) -> ExitResult:
-    attempt = _verified_attempt(db, attempt_id, actor, body)
+    return _match_exit(db, _verified_attempt(db, attempt_id, actor, body))
+
+
+def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
     # Read the historical plate and live registration together. Either can
     # reveal a conflict after a registered plate correction.
     matches = db.execute(
-        select(ParkingVisit, Vehicle, PlateAttempt, VisitEvent)
+        select(ParkingVisit, Vehicle, PlateAttempt, VisitEvent, ParkingCheckout)
         .select_from(ParkingVisit)
         .outerjoin(Vehicle, Vehicle.id == ParkingVisit.vehicle_id)
         .outerjoin(PlateAttempt, PlateAttempt.id == ParkingVisit.attempt_id)
@@ -197,6 +224,7 @@ def match_exit(
                 VisitEvent.version == ParkingVisit.version,
             ),
         )
+        .outerjoin(ParkingCheckout, ParkingCheckout.id == VisitEvent.request_id)
         .where(
             ParkingVisit.state.in_(OPEN_STATES),
             or_(ParkingVisit.plate == attempt.plate, Vehicle.plate == attempt.plate),
@@ -207,7 +235,7 @@ def match_exit(
     if len(matches) != 1:
         return ExitResult(action="ambiguous")
 
-    visit, vehicle, entry, event = matches[0]
+    visit, vehicle, entry, event, checkout = matches[0]
     if visit.entered_at and visit.entered_at > attempt.created_at:
         # A replayed exit read cannot identify a later stay by the same vehicle.
         return ExitResult(action="unmatched")
@@ -243,7 +271,55 @@ def match_exit(
     if visit.state == VisitState.AWAITING_DEPARTURE:
         return ExitResult(action="verify_settlement", event=event, **details)
     if visit.state == VisitState.CHECKOUT_PENDING:
-        return ExitResult(action="resume_checkout", event=event, **details)
+        if (
+            not checkout
+            or checkout.visit_id != visit.id
+            or checkout.status not in ("unpaid", "payment_pending")
+        ):
+            return ExitResult(action="review_history", **details)
+        return ExitResult(
+            action="resume_checkout",
+            event=event,
+            checkout=checkout,
+            can_cancel=checkout.can_cancel,
+            **details,
+        )
     if not visit.entry_snapshot:
         return ExitResult(action="review_history", **details)
     return ExitResult(action="checkout", **details)
+
+
+def record_checkout(
+    db: Session, attempt_id: UUID, actor: User, body: CheckoutRequest
+) -> CheckoutResult:
+    attempt = _verified_attempt(db, attempt_id, actor, body)
+    lock_reference(db, body.request_id)
+    previous = db.get(VisitEvent, body.request_id)
+    cancel = isinstance(body, CancelCheckoutRequest)
+    if not previous:
+        visit = db.get(ParkingVisit, body.visit_id, with_for_update=True)
+        if not visit or visit.version != body.expected_version or not visit.vehicle_id:
+            raise HTTPException(409, "Visit changed. Recheck the current visit.")
+        # Keep the registration stable between matching and the financial write.
+        db.get(Vehicle, visit.vehicle_id, with_for_update=True)
+        match = _match_exit(db, attempt)
+        required = "resume_checkout" if cancel else "checkout"
+        if match.action != required or not match.visit or match.visit.id != visit.id:
+            raise HTTPException(409, "Verify the current exit match before continuing.")
+
+    command = CheckoutCommand(
+        command="cancel_checkout" if cancel else "confirm_checkout",
+        request_id=body.request_id,
+        visit_id=body.visit_id,
+        expected_version=body.expected_version,
+        exit_attempt_id=attempt.id,
+        plate=body.plate,
+        occurred_at=previous.occurred_at if previous else now(),
+        reason=body.reason if cancel else None,
+        checkout_id=body.checkout_id if cancel else None,
+    )
+    event = apply_command(db, command, actor)
+    checkout = db.get(ParkingCheckout, body.checkout_id if cancel else event.request_id)
+    result = CheckoutResult(state=event.state, version=event.version, checkout=checkout)
+    db.commit()
+    return result

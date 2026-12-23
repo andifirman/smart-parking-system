@@ -105,6 +105,12 @@ class VisitCommand(VisitOperation):
         return self
 
 
+class CheckoutCommand(VisitCommand):
+    exit_attempt_id: UUID
+    plate: Plate
+    checkout_id: UUID | None = None
+
+
 class VisitPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID

@@ -1,9 +1,20 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import type { ExitResult, PlateAttempt } from "@/lib/api";
+import type {
+  CheckoutRequest,
+  CancelCheckoutRequest,
+  ExitResult,
+  PlateAttempt,
+} from "@/lib/api";
 import {
   formatJakartaTime,
   formatMembershipBenefit,
   rateLabel,
+  formatRupiah,
 } from "@/lib/format";
 
 const steps = {
@@ -13,7 +24,7 @@ const steps = {
   ],
   resume_checkout: [
     "Resume checkout",
-    "Check payment status for the existing checkout before accepting cash.",
+    "The bill is frozen. Check the payment status before proceeding.",
   ],
   verify_settlement: [
     "Settlement recorded",
@@ -37,6 +48,13 @@ const steps = {
   ],
 } satisfies Record<ExitResult["action"], [string, string]>;
 
+function billableDuration(microseconds: number) {
+  const hours = Math.floor(microseconds / 3_600_000_000);
+  const minutes = Math.floor(microseconds / 60_000_000) % 60;
+  const seconds = (microseconds % 60_000_000) / 1_000_000;
+  return `${hours}h ${minutes}m ${seconds}s`;
+}
+
 export function ExitReview({
   match,
   attempt,
@@ -48,6 +66,7 @@ export function ExitReview({
   const [title, instruction] = steps[action];
   const checkout = action === "checkout" || action === "resume_checkout";
   const terms = visit?.entry_snapshot;
+  const bill = match.checkout;
   const reads = entry?.reads.flat() ?? [];
   return (
     <>
@@ -93,7 +112,7 @@ export function ExitReview({
               </p>
             ))}
           </div>
-          {event && (
+          {event && !bill && (
             <div>
               <h3 className="font-semibold">
                 {event.command === "settle_checkout"
@@ -113,8 +132,128 @@ export function ExitReview({
               {terms.benefit && <p>{formatMembershipBenefit(terms.benefit)}</p>}
             </div>
           )}
+          {bill && (
+            <section aria-label="Frozen bill" className="w-full border-t pt-3">
+              <h3 className="font-semibold">Checkout #{bill.id.slice(0, 8)}</h3>
+              <p>{formatJakartaTime(bill.confirmed_at)} WIB</p>
+              <dl className="mt-2 grid grid-cols-[1fr_auto] gap-1 tabular-nums [&_dd]:text-right">
+                <dt>Billable time</dt>
+                <dd>{billableDuration(bill.billable_microseconds)}</dd>
+                <dt>Regular charge</dt>
+                <dd>{formatRupiah(bill.regular_rupiah)}</dd>
+                <dt>Discount</dt>
+                <dd>{formatRupiah(bill.discount_rupiah)}</dd>
+                <dt className="font-semibold">Amount due</dt>
+                <dd className="font-semibold">
+                  {formatRupiah(bill.payable_rupiah)}
+                </dd>
+              </dl>
+              {bill.payable_rupiah === 0 ? (
+                <p className="mt-2">
+                  No payment required. Await settlement before departure.
+                </p>
+              ) : (
+                !match.can_cancel && (
+                  <p className="mt-2">
+                    Payment unresolved. Do not collect again or cancel.
+                  </p>
+                )
+              )}
+            </section>
+          )}
         </>
       )}
     </>
+  );
+}
+
+export function CheckoutActions({
+  match,
+  plate,
+  submit,
+}: {
+  match: ExitResult;
+  plate: string;
+  submit: (body: CheckoutRequest | CancelCheckoutRequest) => void;
+}) {
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState("");
+  const [unpaid, setUnpaid] = useState(false);
+  const { visit, checkout } = match;
+  if (!visit) return null;
+
+  const requestBody = (): CheckoutRequest => {
+    return {
+      direction: "exit",
+      lane: "exit-1",
+      plate,
+      visit_id: visit.id,
+      expected_version: visit.version,
+      request_id: crypto.randomUUID(),
+    };
+  };
+
+  if (match.action === "checkout") {
+    return (
+      <Button onClick={() => submit(requestBody())}>Confirm checkout</Button>
+    );
+  }
+  if (!match.can_cancel || !checkout) return null;
+  if (!cancelling) {
+    return (
+      <Button variant="outline" onClick={() => setCancelling(true)}>
+        Cancel checkout
+      </Button>
+    );
+  }
+  return (
+    <form
+      aria-label="Cancel unpaid checkout"
+      className="grid w-full gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (unpaid && reason.trim())
+          submit({
+            ...requestBody(),
+            checkout_id: checkout.id,
+            unpaid_confirmed: unpaid,
+            reason: reason.trim(),
+          });
+      }}
+    >
+      <p>Billing will resume from the original entry time.</p>
+      <Label htmlFor="cancel-reason">Cancellation reason</Label>
+      <Input
+        id="cancel-reason"
+        required
+        maxLength={500}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+      />
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id="confirm-unpaid"
+          checked={unpaid}
+          onCheckedChange={(value) => setUnpaid(value === true)}
+        />
+        <Label htmlFor="confirm-unpaid" className="leading-snug">
+          I verified no payment was received or is pending.
+        </Label>
+      </div>
+      <Button type="submit" disabled={!unpaid || !reason.trim()}>
+        Confirm cancellation
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => {
+          setCancelling(false);
+          setReason("");
+          setUnpaid(false);
+        }}
+      >
+        Keep checkout
+      </Button>
+    </form>
   );
 }

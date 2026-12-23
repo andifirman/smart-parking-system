@@ -375,6 +375,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/{attempt_id}/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Checkout */
+        post: operations["confirm_checkout_api_operations__attempt_id__checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/{attempt_id}/checkout/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Checkout */
+        post: operations["cancel_checkout_api_operations__attempt_id__checkout_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/{attempt_id}/entry": {
         parameters: {
             query?: never;
@@ -751,6 +785,42 @@ export interface components {
             /** Image */
             image: string;
         };
+        /** CancelCheckoutRequest */
+        CancelCheckoutRequest: {
+            /**
+             * Checkout Id
+             * Format: uuid
+             */
+            checkout_id: string;
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "exit";
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "exit-1";
+            /** Plate */
+            plate: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Unpaid Confirmed */
+            unpaid_confirmed: boolean;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
+        };
         /** CaptureResult */
         CaptureResult: {
             attempt: components["schemas"]["AttemptPublic"];
@@ -762,6 +832,70 @@ export interface components {
             current_password: string;
             /** Password */
             password: string;
+        };
+        /** CheckoutPublic */
+        CheckoutPublic: {
+            /** Billable Microseconds */
+            billable_microseconds: number;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+            /** Discount Rupiah */
+            discount_rupiah: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Payable Rupiah */
+            payable_rupiah: number;
+            /** Regular Rupiah */
+            regular_rupiah: number;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
+        };
+        /** CheckoutRequest */
+        CheckoutRequest: {
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "exit";
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "exit-1";
+            /** Plate */
+            plate: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
+        };
+        /** CheckoutResult */
+        CheckoutResult: {
+            checkout: components["schemas"]["CheckoutPublic"];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "CHECKOUT_PENDING" | "ACTIVE";
+            /** Version */
+            version: number;
         };
         /** DefaultRateInput */
         DefaultRateInput: {
@@ -1006,6 +1140,12 @@ export interface components {
              * @enum {string}
              */
             action: "checkout" | "resume_checkout" | "verify_settlement" | "recover_entry" | "unmatched" | "ambiguous" | "review_history";
+            /**
+             * Can Cancel
+             * @default false
+             */
+            can_cancel: boolean;
+            checkout?: components["schemas"]["CheckoutPublic"] | null;
             /** Customer Name */
             customer_name?: string | null;
             entry_attempt?: components["schemas"]["AttemptPublic"] | null;
@@ -2677,6 +2817,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaptureResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_checkout_api_operations__attempt_id__checkout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_checkout_api_operations__attempt_id__checkout_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelCheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResult"];
                 };
             };
             /** @description Validation Error */

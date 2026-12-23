@@ -32,7 +32,10 @@ from apps.api.app.schemas.auth import Liveness
 from apps.api.app.schemas.operations import (
     MAX_READS,
     AttemptPublic,
+    CancelCheckoutRequest,
     CaptureResult,
+    CheckoutRequest,
+    CheckoutResult,
     Direction,
     EntryRequest,
     EntryResult,
@@ -40,7 +43,13 @@ from apps.api.app.schemas.operations import (
     ExitResult,
     PlateReview,
 )
-from apps.api.app.services.operations import authorize_entry, match_exit, record_capture, review_plate
+from apps.api.app.services.operations import (
+    authorize_entry,
+    match_exit,
+    record_capture,
+    record_checkout,
+    review_plate,
+)
 from apps.api.app.services.sensor_service import SensorService
 from apps.api.app.schemas.responses import AnprResult, HealthDegraded, HealthReady, SensorStatus
 
@@ -246,6 +255,26 @@ def check_exit(
     db: Session = Depends(get_db),
 ) -> ExitResult:
     return match_exit(db, attempt_id, identity.user, body)
+
+
+@app.post("/api/operations/{attempt_id}/checkout")
+def confirm_checkout(
+    attempt_id: UUID,
+    body: CheckoutRequest,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> CheckoutResult:
+    return record_checkout(db, attempt_id, identity.user, body)
+
+
+@app.post("/api/operations/{attempt_id}/checkout/cancel")
+def cancel_checkout(
+    attempt_id: UUID,
+    body: CancelCheckoutRequest,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> CheckoutResult:
+    return record_checkout(db, attempt_id, identity.user, body)
 
 
 @app.get("/api/sensor/status", response_model=SensorStatus, dependencies=[Depends(current_identity)])

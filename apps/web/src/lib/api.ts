@@ -1,5 +1,9 @@
 import type { components } from "./api-schema";
 
+export type CheckoutRequest = components["schemas"]["CheckoutRequest"];
+export type CancelCheckoutRequest =
+  components["schemas"]["CancelCheckoutRequest"];
+export type CheckoutResult = components["schemas"]["CheckoutResult"];
 export type ExitRequest = components["schemas"]["ExitRequest"];
 export type ExitResult = components["schemas"]["ExitResult"];
 export type EntrySimulation = components["schemas"]["EntrySimulation"];

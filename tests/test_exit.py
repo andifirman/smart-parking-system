@@ -184,12 +184,27 @@ def test_registration_disagreement_holds_both_plates(client):
         )
 
 
-def test_missing_terms_or_unproven_settlement_requires_review(client, database):
+def test_missing_terms_require_review(client, database):
     active = enter(client)
     url, body = exit_check(client)
     with Session(database[0]) as db, db.begin():
         db.get(ParkingVisit, UUID(active["id"])).entry_snapshot = None
     assert client.post(url, json=body).json()["action"] == "review_history"
+    checkout = {
+        **body,
+        "request_id": str(uuid4()),
+        "visit_id": active["id"],
+        "expected_version": active["version"],
+    }
+    assert (
+        client.post(url.removesuffix("exit") + "checkout", json=checkout).status_code
+        == 409
+    )
+
+
+def test_unproven_settlement_requires_review(client, database):
+    active = enter(client)
+    url, body = exit_check(client)
     advance(database, active, "confirm_checkout")
     paid = advance(database, active, "settle_checkout")
     with Session(database[0]) as db, db.begin():

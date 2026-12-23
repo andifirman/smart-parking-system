@@ -15,6 +15,7 @@ Developers and operators can continue using Inspection for diagnostics.
 
 **Current boundary.** Parking operations saves Entry and Exit identification
 attempts, authorizes pending entries and matches exit plates to open visits.
+Staff can freeze checkout totals and cancel verified unpaid checkouts.
 Development supports simulated entry outcomes.
 Inspection and uploads remain diagnostic.
 `ACCEPT` means the text passes syntax and confidence checks. Neither recognition
@@ -210,7 +211,7 @@ Physical pilot and production criteria are separate
 | Administration | Admin/operator roles, manual one-time invitations and reset links, activation and role changes, last-admin protection |
 | Vehicle records | Staff registration, optional regular-visitor customer names, normalized unique plates, search/pagination, versioned edits, admin-only plate corrections with reasons, retained change history |
 | Parking visits | Internal six-state lifecycle, durable event history, replay protection, open plate and vehicle uniqueness, authenticated lookup by visit ID |
-| Parking pricing | Admin-managed flat/duration rules, arbitrary positive minute/hour blocks, one explicitly selected default, retained terms/history, exact started-block calculation; visit billing integration remains pending |
+| Parking pricing | Admin-managed flat/duration rules, arbitrary positive minute/hour blocks, one explicitly selected default, retained terms/history, exact started-block calculation and frozen checkout totals using entry terms |
 | Membership configuration | One admin-managed fee, dynamic fixed-day period and shared Free/fixed/percentage benefit; version history and conflict protection |
 | Membership operations | Staff enrollment/renewal, full cash or zero-fee settlement, inclusive Jakarta validity, eligibility lookup, immutable payment terms/history, admin suspension/resume and status audit. Confirmed entry freezes eligibility and the applicable benefit at passage. |
 | Vision | Reusable `parking_vision` package: YOLO detection/segmentation, perspective correction, preprocessing variants, PaddleOCR, recognition ranking |
