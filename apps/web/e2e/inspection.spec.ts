@@ -33,10 +33,12 @@ test("uploads, displays recognition evidence, and supports keyboard navigation",
   page,
 }) => {
   await page.goto("/");
+  const skip = page.getByRole("link", { name: "Skip to inspection" });
+  await expect(skip).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("link", { name: "Skip to inspection" }),
-  ).toBeFocused();
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
   await expect(page.getByText("Models ready")).toBeVisible();
   await page.getByRole("tab", { name: "Upload image" }).click();
   await page.getByLabel("Vehicle image", { exact: true }).setInputFiles(image);

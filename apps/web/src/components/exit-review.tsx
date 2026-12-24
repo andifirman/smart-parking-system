@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import type {
   CheckoutRequest,
-  CancelCheckoutRequest,
+  CheckoutAction,
+  CashRequest,
   ExitResult,
   PlateAttempt,
 } from "@/lib/api";
@@ -59,10 +60,17 @@ export function ExitReview({
   match,
   attempt,
 }: {
-  match: ExitResult;
+  match: ExitResult & { authorized?: boolean };
   attempt: PlateAttempt;
 }) {
-  const { action, visit, entry_attempt: entry, event } = match;
+  const {
+    action,
+    visit,
+    entry_attempt: entry,
+    event,
+    receipt,
+    authorized,
+  } = match;
   const [title, instruction] = steps[action];
   const checkout = action === "checkout" || action === "resume_checkout";
   const terms = visit?.entry_snapshot;
@@ -70,8 +78,12 @@ export function ExitReview({
   const reads = entry?.reads.flat() ?? [];
   return (
     <>
-      <Badge variant={checkout ? "accept" : "review"}>
-        {checkout ? "Visit matched" : "Exit on hold"}
+      <Badge variant={checkout || authorized ? "accept" : "review"}>
+        {authorized
+          ? "Exit authorized"
+          : checkout
+            ? "Visit matched"
+            : "Exit on hold"}
       </Badge>
       <strong className="plate-number">{attempt.plate}</strong>
       <span>
@@ -112,7 +124,29 @@ export function ExitReview({
               </p>
             ))}
           </div>
-          {event && !bill && (
+          {receipt && (
+            <section aria-label="Parking receipt" className="w-full">
+              <h3 className="font-semibold">
+                Parking receipt #{receipt.request_id.slice(0, 8)}
+              </h3>
+              <p>
+                {receipt.method === "CASH"
+                  ? "Cash received"
+                  : "No payment required"}{" "}
+                · {formatRupiah(receipt.amount_rupiah)}
+              </p>
+              <p>
+                {receipt.actor_name} · {formatJakartaTime(receipt.settled_at)}{" "}
+                WIB
+              </p>
+              <p>
+                {authorized
+                  ? "Awaiting departure. No physical barrier will move."
+                  : "No new opening authorized."}
+              </p>
+            </section>
+          )}
+          {event && !bill && !receipt && (
             <div>
               <h3 className="font-semibold">
                 {event.command === "settle_checkout"
@@ -143,22 +177,26 @@ export function ExitReview({
                 <dd>{formatRupiah(bill.regular_rupiah)}</dd>
                 <dt>Discount</dt>
                 <dd>{formatRupiah(bill.discount_rupiah)}</dd>
-                <dt className="font-semibold">Amount due</dt>
+                <dt className="font-semibold">
+                  {receipt ? "Settled amount" : "Amount due"}
+                </dt>
                 <dd className="font-semibold">
                   {formatRupiah(bill.payable_rupiah)}
                 </dd>
               </dl>
-              {bill.payable_rupiah === 0 ? (
-                <p className="mt-2">
-                  No payment required. Await settlement before departure.
-                </p>
-              ) : (
-                !match.can_cancel && (
+              {!receipt &&
+                !match.cash_reference &&
+                (bill.payable_rupiah === 0 ? (
                   <p className="mt-2">
-                    Payment unresolved. Do not collect again or cancel.
+                    No payment required. Await settlement before departure.
                   </p>
-                )
-              )}
+                ) : (
+                  !match.can_cancel && (
+                    <p className="mt-2">
+                      Payment unresolved. Do not collect again or cancel.
+                    </p>
+                  )
+                ))}
             </section>
           )}
         </>
@@ -174,22 +212,25 @@ export function CheckoutActions({
 }: {
   match: ExitResult;
   plate: string;
-  submit: (body: CheckoutRequest | CancelCheckoutRequest) => void;
+  submit: (body: CheckoutAction) => void;
 }) {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
+  const [received, setReceived] = useState(false);
   const [unpaid, setUnpaid] = useState(false);
-  const { visit, checkout } = match;
+  const { visit, checkout, cash_reference: reference } = match;
   if (!visit) return null;
 
-  const requestBody = (): CheckoutRequest => {
+  const requestBody = (
+    requestId: string = crypto.randomUUID(),
+  ): CheckoutRequest => {
     return {
       direction: "exit",
       lane: "exit-1",
       plate,
       visit_id: visit.id,
       expected_version: visit.version,
-      request_id: crypto.randomUUID(),
+      request_id: requestId,
     };
   };
 
@@ -198,12 +239,61 @@ export function CheckoutActions({
       <Button onClick={() => submit(requestBody())}>Confirm checkout</Button>
     );
   }
-  if (!match.can_cancel || !checkout) return null;
+  if (match.action !== "resume_checkout" || !checkout) return null;
+  if (checkout.payable_rupiah === 0) {
+    return (
+      <Button
+        onClick={() => submit({ ...requestBody(), checkout_id: checkout.id })}
+      >
+        Confirm zero balance
+      </Button>
+    );
+  }
+  const cash = (): CashRequest => ({
+    ...requestBody(reference ?? undefined),
+    checkout_id: checkout.id,
+    amount_rupiah: checkout.payable_rupiah,
+  });
+  if (reference) {
+    return (
+      <div className="grid w-full gap-3">
+        <p>
+          Cash collection in progress. Check the cash already received before
+          continuing. Never collect twice.
+        </p>
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="cash-received"
+            checked={received}
+            onCheckedChange={(value) => setReceived(value === true)}
+          />
+          <Label htmlFor="cash-received" className="leading-snug">
+            I received the full {formatRupiah(checkout.payable_rupiah)} in cash.
+          </Label>
+        </div>
+        <Button
+          disabled={!received}
+          onClick={() =>
+            submit({
+              ...cash(),
+              cash_received: true,
+            })
+          }
+        >
+          Confirm cash received
+        </Button>
+      </div>
+    );
+  }
+  if (!match.can_cancel) return null;
   if (!cancelling) {
     return (
-      <Button variant="outline" onClick={() => setCancelling(true)}>
-        Cancel checkout
-      </Button>
+      <>
+        <Button onClick={() => submit(cash())}>Start cash collection</Button>
+        <Button variant="outline" onClick={() => setCancelling(true)}>
+          Cancel checkout
+        </Button>
+      </>
     );
   }
   return (

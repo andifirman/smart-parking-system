@@ -11,8 +11,9 @@ parking benefit. Staff can enroll and renew memberships with full cash recording
 validity dates, suspension and payment history. Parking operations validates
 entry and matches exit plates to open visits. Development supports simulated
 passage, cancellation and timeout.
-Staff can confirm checkout and cancel a verified unpaid bill. Parking
-settlement, RTSP and barrier control remain future work.
+Staff can confirm checkout, cancel a verified unpaid bill and record parking
+receipts for full cash or a zero balance. Departure confirmation, RTSP and
+physical barrier control remain future work.
 
 The [product requirements](docs/product/PRD.md) distinguish today's features
 from the software MVP and its acceptance criteria. The proposed
@@ -427,9 +428,26 @@ pending. Record the reason and confirm the check. The original visit resumes
 with its entry time and terms intact. The next checkout has a new reference
 and includes all time since entry, including the cancelled checkout period.
 
-Payment collection and automatic Rp0 settlement are pending. A frozen bill
-does not grant permission to leave. Migration `be35274cbfa5` preserves
-earlier visits and prevents a downgrade from erasing checkout history.
+### Settle a parking bill
+
+- Rp0 checkouts automatically record `NO_PAYMENT_REQUIRED`. For a Rp0 bill
+  frozen before the upgrade, verify the vehicle and choose **Confirm zero
+  balance**. The original bill stays intact.
+- For a positive total, select **Start cash collection** before taking cash.
+  Wait for the full amount checkbox. Only the reserving attempt can confirm
+  the payment. Other terminals cannot collect or cancel it.
+- Check that you received the full amount, tick the checkbox and choose
+  **Confirm cash received**. If the response is lost, **Retry cash confirmation**
+  uses the same reference. **Recheck visit** retrieves the current status.
+  Never take cash twice. If the original attempt is unavailable or cash
+  custody is uncertain, hold the exit for reconciliation.
+
+The receipt, audit event and `AWAITING_DEPARTURE` transition commit together.
+Only the first successful confirmation can authorize exit. Verify the vehicle
+and lane before departure. No physical barrier moves and the visit stays open.
+Parking receipts are separate from membership payments. Migration
+`3e73ebe8a14f` blocks downgrades that would erase receipts or cash reservations.
+Migration `be35274cbfa5` protects checkout history.
 
 ## Inspection camera and Arduino trigger
 

@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import and_, func, or_, select
@@ -10,7 +10,9 @@ from apps.api.app.models.plate_attempt import PlateAttempt
 from apps.api.app.models.vehicle import Vehicle
 from apps.api.app.models.visit import (
     OPEN_STATES,
+    EntryObservation,
     ParkingCheckout,
+    ParkingSettlement,
     ParkingVisit,
     VisitEvent,
     VisitState,
@@ -18,6 +20,8 @@ from apps.api.app.models.visit import (
 from apps.api.app.schemas.operations import (
     MAX_READS,
     CancelCheckoutRequest,
+    CashConfirmation,
+    CashRequest,
     CheckoutRequest,
     CheckoutResult,
     Direction,
@@ -29,7 +33,11 @@ from apps.api.app.schemas.operations import (
     PlateReview,
 )
 from apps.api.app.schemas.responses import AnprResult
-from apps.api.app.schemas.visit import AuthorizeEntry, CheckoutCommand
+from apps.api.app.schemas.visit import (
+    AuthorizeEntry,
+    CheckoutCommand,
+    SettlementCommand,
+)
 from apps.api.app.services.auth_service import now
 from apps.api.app.services.entry_service import public_visit
 from apps.api.app.services.visit_service import (
@@ -134,7 +142,10 @@ def review_plate(
             )
         if db.scalar(
             select(ParkingCheckout.id).where(
-                ParkingCheckout.exit_attempt_id == attempt.id
+                or_(
+                    ParkingCheckout.exit_attempt_id == attempt.id,
+                    ParkingCheckout.cash_attempt_id == attempt.id,
+                )
             )
         ):
             raise HTTPException(
@@ -269,7 +280,25 @@ def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
     ):
         return ExitResult(action="review_history", **details)
     if visit.state == VisitState.AWAITING_DEPARTURE:
-        return ExitResult(action="verify_settlement", event=event, **details)
+        receipt = db.get(ParkingSettlement, event.request_id)
+        checkout = db.get(ParkingCheckout, receipt.checkout_id) if receipt else None
+        if (
+            not receipt
+            or receipt.visit_id != visit.id
+            or receipt.plate != visit.plate
+            or not checkout
+            or checkout.visit_id != visit.id
+            or checkout.status != "settled"
+            or checkout.payable_rupiah != receipt.amount_rupiah
+        ):
+            return ExitResult(action="review_history", **details)
+        return ExitResult(
+            action="verify_settlement",
+            event=event,
+            checkout=checkout,
+            receipt=receipt,
+            **details,
+        )
     if visit.state == VisitState.CHECKOUT_PENDING:
         if (
             not checkout
@@ -282,6 +311,9 @@ def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
             event=event,
             checkout=checkout,
             can_cancel=checkout.can_cancel,
+            cash_reference=checkout.cash_reference
+            if checkout.cash_attempt_id == attempt.id
+            else None,
             **details,
         )
     if not visit.entry_snapshot:
@@ -289,37 +321,132 @@ def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
     return ExitResult(action="checkout", **details)
 
 
+def _locked_exit(
+    db: Session, attempt: PlateAttempt, body: CheckoutRequest, action: str
+) -> ExitResult:
+    visit = db.get(ParkingVisit, body.visit_id, with_for_update=True)
+    if not visit or visit.version != body.expected_version or not visit.vehicle_id:
+        raise HTTPException(409, "Visit changed. Recheck the current visit.")
+    # Keep registration stable between matching and the financial write.
+    db.get(Vehicle, visit.vehicle_id, with_for_update=True)
+    match = _match_exit(db, attempt)
+    if match.action != action or not match.visit or match.visit.id != visit.id:
+        raise HTTPException(409, "Verify the current exit match before continuing.")
+    return match
+
+
+def reserve_cash(
+    db: Session, attempt_id: UUID, actor: User, body: CashRequest
+) -> CashRequest:
+    attempt = _verified_attempt(db, attempt_id, actor, body)
+    lock_reference(db, body.request_id, cash=True)
+    match = _locked_exit(db, attempt, body, "resume_checkout")
+    if (
+        not match.checkout
+        or match.checkout.id != body.checkout_id
+        or match.checkout.payable_rupiah != body.amount_rupiah
+        or db.get(VisitEvent, body.request_id)
+        or db.get(EntryObservation, body.request_id)
+    ):
+        raise HTTPException(409, "Check the amount, checkout and payment reference.")
+    checkout = db.get(
+        ParkingCheckout, body.checkout_id, with_for_update=True, populate_existing=True
+    )
+    if checkout.status == "payment_pending":
+        if (
+            checkout.cash_reference == body.request_id
+            and checkout.cash_attempt_id == attempt.id
+        ):
+            return body
+        raise HTTPException(
+            409, "Cash collection already in progress. Do not collect again."
+        )
+    if not checkout.can_cancel or db.scalar(
+        select(ParkingCheckout.id).where(
+            ParkingCheckout.cash_reference == body.request_id
+        )
+    ):
+        raise HTTPException(409, "Review this checkout and payment reference.")
+    checkout.cash_reference = body.request_id
+    checkout.cash_attempt_id = attempt.id
+    checkout.status = "payment_pending"
+    db.commit()
+    return body
+
+
 def record_checkout(
     db: Session, attempt_id: UUID, actor: User, body: CheckoutRequest
 ) -> CheckoutResult:
     attempt = _verified_attempt(db, attempt_id, actor, body)
-    lock_reference(db, body.request_id)
-    previous = db.get(VisitEvent, body.request_id)
+    cash = isinstance(body, CashConfirmation)
     cancel = isinstance(body, CancelCheckoutRequest)
+    lock_reference(db, body.request_id, cash=cash)
+    previous = db.get(VisitEvent, body.request_id)
     if not previous:
-        visit = db.get(ParkingVisit, body.visit_id, with_for_update=True)
-        if not visit or visit.version != body.expected_version or not visit.vehicle_id:
-            raise HTTPException(409, "Visit changed. Recheck the current visit.")
-        # Keep the registration stable between matching and the financial write.
-        db.get(Vehicle, visit.vehicle_id, with_for_update=True)
-        match = _match_exit(db, attempt)
-        required = "resume_checkout" if cancel else "checkout"
-        if match.action != required or not match.visit or match.visit.id != visit.id:
-            raise HTTPException(409, "Verify the current exit match before continuing.")
+        _locked_exit(
+            db, attempt, body, "resume_checkout" if body.checkout_id else "checkout"
+        )
 
-    command = CheckoutCommand(
-        command="cancel_checkout" if cancel else "confirm_checkout",
+    common = dict(
         request_id=body.request_id,
         visit_id=body.visit_id,
         expected_version=body.expected_version,
         exit_attempt_id=attempt.id,
-        plate=body.plate,
         occurred_at=previous.occurred_at if previous else now(),
-        reason=body.reason if cancel else None,
-        checkout_id=body.checkout_id if cancel else None,
     )
+    # Pre-settlement releases can have a frozen Rp0 checkout awaiting confirmation.
+    if body.checkout_id and not cancel:
+        command = SettlementCommand(
+            **common,
+            checkout_id=body.checkout_id,
+            amount_rupiah=body.amount_rupiah if cash else 0,
+            cash_received=cash,
+        )
+    else:
+        command = CheckoutCommand(
+            **common,
+            command="cancel_checkout" if cancel else "confirm_checkout",
+            plate=body.plate,
+            reason=body.reason if cancel else None,
+            checkout_id=body.checkout_id,
+        )
     event = apply_command(db, command, actor)
-    checkout = db.get(ParkingCheckout, body.checkout_id if cancel else event.request_id)
-    result = CheckoutResult(state=event.state, version=event.version, checkout=checkout)
+    checkout = db.get(ParkingCheckout, body.checkout_id or event.request_id)
+    if not checkout:
+        raise HTTPException(409, "Missing checkout history. Request review.")
+
+    if event.command == "confirm_checkout" and checkout.payable_rupiah == 0:
+        if previous:
+            event = db.scalar(
+                select(VisitEvent)
+                .join(ParkingSettlement)
+                .where(ParkingSettlement.checkout_id == checkout.id)
+            )
+            if not event:
+                raise HTTPException(409, "Missing settlement history. Request review.")
+        else:
+            event = apply_command(
+                db,
+                SettlementCommand(
+                    request_id=uuid4(),
+                    visit_id=event.visit_id,
+                    expected_version=event.version,
+                    occurred_at=event.occurred_at,
+                    exit_attempt_id=attempt.id,
+                    checkout_id=checkout.id,
+                    amount_rupiah=0,
+                    cash_received=False,
+                ),
+                actor,
+            )
+    receipt = None
+    if event.command == "settle_checkout":
+        receipt = db.get(ParkingSettlement, event.request_id)
+        if not receipt or receipt.checkout_id != checkout.id:
+            raise HTTPException(409, "Missing settlement history. Request review.")
+    result = CheckoutResult(
+        state=event.state, version=event.version, checkout=checkout, receipt=receipt
+    )
     db.commit()
+    result.opening_authorized = receipt is not None and previous is None
     return result

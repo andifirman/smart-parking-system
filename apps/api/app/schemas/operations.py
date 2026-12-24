@@ -80,6 +80,7 @@ class ExitRequest(BaseModel):
 
 
 class CheckoutRequest(ExitRequest):
+    checkout_id: UUID | None = None
     request_id: UUID
     visit_id: UUID
     expected_version: Annotated[int, Field(strict=True, ge=1)]
@@ -100,6 +101,35 @@ class CancelCheckoutRequest(CheckoutRequest):
         return self
 
 
+class CashRequest(CheckoutRequest):
+    checkout_id: UUID
+    amount_rupiah: Annotated[int, Field(strict=True, gt=0)]
+
+
+class CashConfirmation(CashRequest):
+    cash_received: Annotated[bool, Field(strict=True)]
+
+    @field_validator("cash_received")
+    @classmethod
+    def require_cash(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Confirm receipt of the full cash amount.")
+        return value
+
+
+class ParkingReceipt(BaseModel):
+    model_config = ConfigDict(from_attributes=True, frozen=True)
+    request_id: UUID
+    visit_id: UUID
+    checkout_id: UUID
+    plate: str
+    method: Literal["CASH", "NO_PAYMENT_REQUIRED"]
+    amount_rupiah: int
+    actor_id: UUID
+    actor_name: str
+    settled_at: datetime
+
+
 class CheckoutPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -112,9 +142,11 @@ class CheckoutPublic(BaseModel):
 
 
 class CheckoutResult(BaseModel):
-    state: Literal["CHECKOUT_PENDING", "ACTIVE"]
+    state: Literal["CHECKOUT_PENDING", "ACTIVE", "AWAITING_DEPARTURE"]
     version: int
     checkout: CheckoutPublic
+    receipt: ParkingReceipt | None = None
+    opening_authorized: bool = False
 
 
 class ExitEvent(BaseModel):
@@ -141,3 +173,5 @@ class ExitResult(BaseModel):
     event: ExitEvent | None = None
     checkout: CheckoutPublic | None = None
     can_cancel: bool = False
+    cash_reference: UUID | None = None
+    receipt: ParkingReceipt | None = None

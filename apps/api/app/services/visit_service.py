@@ -18,6 +18,7 @@ from apps.api.app.models.vehicle import Vehicle
 from apps.api.app.models.visit import (
     EntryObservation,
     ParkingCheckout,
+    ParkingSettlement,
     ParkingVisit,
     VisitEvent,
     VisitState,
@@ -27,6 +28,7 @@ from apps.api.app.schemas.visit import (
     AuthorizeEntry,
     CheckoutCommand,
     EntrySnapshot,
+    SettlementCommand,
     VisitCommand,
 )
 from apps.api.app.services import membership_service
@@ -89,9 +91,13 @@ def _freeze_checkout(visit: ParkingVisit, body: VisitCommand) -> ParkingCheckout
     )
 
 
-def lock_reference(db: Session, request_id: UUID):
+def lock_reference(db: Session, request_id: UUID, *, cash: bool = False):
     # Serialize even the first use of a reference, before a visit exists.
     db.execute(select(func.pg_advisory_xact_lock(2, func.hashtext(str(request_id)))))
+    if not cash and db.scalar(
+        select(ParkingCheckout.id).where(ParkingCheckout.cash_reference == request_id)
+    ):
+        raise HTTPException(409, "This reference is reserved for cash collection.")
 
 
 def apply_command(
@@ -100,7 +106,11 @@ def apply_command(
     if not actor.active or actor.role not in ("admin", "operator"):
         raise HTTPException(403, "Active staff access required.")
 
-    lock_reference(db, body.request_id)
+    lock_reference(
+        db,
+        body.request_id,
+        cash=isinstance(body, SettlementCommand) and body.cash_received,
+    )
     # Keep existing command fingerprints stable for events without a snapshot.
     snapshot = body.entry_snapshot if isinstance(body, VisitCommand) else None
     exclude = set() if snapshot else {"entry_snapshot"}
@@ -205,6 +215,25 @@ def apply_command(
                 raise HTTPException(
                     409, "Only a verified unpaid checkout can be cancelled."
                 )
+            if body.command == "settle_checkout":
+                if (
+                    not isinstance(body, SettlementCommand)
+                    or body.checkout_id != checkout.id
+                    or body.amount_rupiah != checkout.payable_rupiah
+                    or body.cash_received != (checkout.payable_rupiah > 0)
+                    or (not body.cash_received and checkout.status != "unpaid")
+                ):
+                    raise HTTPException(
+                        409, "Confirm the exact amount for this checkout."
+                    )
+                if body.cash_received and (
+                    checkout.status != "payment_pending"
+                    or checkout.cash_reference != body.request_id
+                    or checkout.cash_attempt_id != body.exit_attempt_id
+                ):
+                    raise HTTPException(
+                        409, "Verify the current cash collection before continuing."
+                    )
         elif body.command == "confirm_departure":
             visit.departed_at = body.occurred_at
         visit.version += 1
@@ -245,5 +274,18 @@ def apply_command(
             checkout.cancellation_id = event.request_id
         else:
             checkout.status = "settled"
+            db.add(
+                ParkingSettlement(
+                    request_id=event.request_id,
+                    visit_id=visit.id,
+                    checkout_id=checkout.id,
+                    plate=visit.plate,
+                    method="CASH" if checkout.payable_rupiah else "NO_PAYMENT_REQUIRED",
+                    amount_rupiah=checkout.payable_rupiah,
+                    actor_id=actor.id,
+                    actor_name=actor.display_name,
+                    settled_at=event.occurred_at,
+                )
+            )
         db.flush()
     return event

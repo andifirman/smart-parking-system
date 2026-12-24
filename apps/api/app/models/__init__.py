@@ -19,6 +19,7 @@ from apps.api.app.models.vehicle import (
 from apps.api.app.models.visit import (
     EntryObservation as EntryObservation,
     ParkingCheckout as ParkingCheckout,
+    ParkingSettlement as ParkingSettlement,
     ParkingVisit as ParkingVisit,
     VisitEvent as VisitEvent,
 )

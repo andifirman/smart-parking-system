@@ -158,6 +158,10 @@ class ParkingCheckout(Base):
     discount_rupiah: Mapped[int] = mapped_column(BigInteger)
     payable_rupiah: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(16), default="unpaid")
+    cash_reference: Mapped[UUID | None] = mapped_column(unique=True)
+    cash_attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plate_attempts.id")
+    )
     cancellation_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("parking_visit_events.request_id"), unique=True
     )
@@ -173,6 +177,11 @@ class ParkingCheckout(Base):
             "(status = 'cancelled') = (cancellation_id IS NOT NULL)",
             name="valid_checkout_status",
         ),
+        CheckConstraint(
+            "(cash_reference IS NULL) = (cash_attempt_id IS NULL) AND "
+            "(cash_reference IS NULL OR (status IN ('payment_pending','settled') AND payable_rupiah > 0))",
+            name="valid_cash_reservation",
+        ),
         Index(
             "uq_current_checkout",
             visit_id,
@@ -184,3 +193,28 @@ class ParkingCheckout(Base):
     @property
     def can_cancel(self) -> bool:
         return self.status == "unpaid" and self.payable_rupiah > 0
+
+
+class ParkingSettlement(Base):
+    __tablename__ = "parking_settlements"
+    __table_args__ = (
+        CheckConstraint(
+            "(amount_rupiah = 0 AND method = 'NO_PAYMENT_REQUIRED') OR "
+            "(amount_rupiah > 0 AND method = 'CASH')",
+            name="valid_parking_settlement",
+        ),
+    )
+
+    request_id: Mapped[UUID] = mapped_column(
+        ForeignKey("parking_visit_events.request_id"), primary_key=True
+    )
+    visit_id: Mapped[UUID] = mapped_column(ForeignKey("parking_visits.id"), unique=True)
+    checkout_id: Mapped[UUID] = mapped_column(
+        ForeignKey("parking_checkouts.id"), unique=True
+    )
+    plate: Mapped[str] = mapped_column(String(10))
+    method: Mapped[str] = mapped_column(String(20))
+    amount_rupiah: Mapped[int] = mapped_column(BigInteger)
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    actor_name: Mapped[str] = mapped_column(String(100))
+    settled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -23,7 +23,7 @@ from test_memberships import configure, enroll
 from test_operations import IMAGE
 from test_pricing import create_rate, select_default
 from test_vehicles import make_operator
-from test_visits import change
+from test_visits import change, reserve_for_test
 
 
 def manual(client, plate="B1497LK", direction="entry"):
@@ -254,6 +254,8 @@ def test_entry_conflicts_in_all_open_states_and_replay_after_departure(
             command = change(latest, action).model_copy(
                 update={"occurred_at": latest.occurred_at}
             )
+            if action == "settle_checkout":
+                reserve_for_test(db, command, database[1])
             apply_command(db, command, db.get(User, database[1]))
     assert client.post(first, json=body).json() == {
         **original,

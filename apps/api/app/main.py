@@ -34,6 +34,8 @@ from apps.api.app.schemas.operations import (
     AttemptPublic,
     CancelCheckoutRequest,
     CaptureResult,
+    CashConfirmation,
+    CashRequest,
     CheckoutRequest,
     CheckoutResult,
     Direction,
@@ -48,6 +50,7 @@ from apps.api.app.services.operations import (
     match_exit,
     record_capture,
     record_checkout,
+    reserve_cash,
     review_plate,
 )
 from apps.api.app.services.sensor_service import SensorService
@@ -271,6 +274,26 @@ def confirm_checkout(
 def cancel_checkout(
     attempt_id: UUID,
     body: CancelCheckoutRequest,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> CheckoutResult:
+    return record_checkout(db, attempt_id, identity.user, body)
+
+
+@app.post("/api/operations/{attempt_id}/checkout/reserve")
+def start_collection(
+    attempt_id: UUID,
+    body: CashRequest,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> CashRequest:
+    return reserve_cash(db, attempt_id, identity.user, body)
+
+
+@app.post("/api/operations/{attempt_id}/checkout/settle")
+def confirm_cash(
+    attempt_id: UUID,
+    body: CashConfirmation,
     identity: Identity = Depends(current_identity),
     db: Session = Depends(get_db),
 ) -> CheckoutResult:

@@ -13,7 +13,12 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from apps.api.app import main
-from apps.api.app.models.visit import ParkingCheckout, ParkingVisit, VisitEvent
+from apps.api.app.models.visit import (
+    ParkingCheckout,
+    ParkingSettlement,
+    ParkingVisit,
+    VisitEvent,
+)
 from apps.api.app.services import entry_service, membership_service, operations
 from conftest import sign_in
 from test_exit import advance, enter, exit_check
@@ -178,6 +183,20 @@ def test_flat_and_original_member_terms(admin_client, clock, benefit, value, pay
         bill["discount_rupiah"] == 10001 - payable and bill["payable_rupiah"] == payable
     )
     if not payable:
+        assert saved["state"] == "AWAITING_DEPARTURE" and saved["opening_authorized"]
+        receipt = saved["receipt"]
+        assert (
+            receipt["method"] == "NO_PAYMENT_REQUIRED" and receipt["amount_rupiah"] == 0
+        )
+        assert (
+            receipt["checkout_id"] == bill["id"] and receipt["visit_id"] == visit["id"]
+        )
+        assert client.post(url, json=body).json() == {
+            **saved,
+            "opening_authorized": False,
+        }
+        check, read = exit_check(client)
+        assert client.post(check, json=read).json()["receipt"] == receipt
         assert (
             client.post(url + "/cancel", json=cancellation(body, saved)).status_code
             == 409
@@ -226,10 +245,7 @@ def test_rejects_forged_terms_and_unverified_or_uncertain_cancellation(
     assert client.post(url + "/cancel", json=cancel).status_code == 409
 
 
-@pytest.mark.parametrize("replay", [True, False])
-def test_concurrent_confirmation(admin_client, clock, database, replay):
-    _, url, body = setup_visit(admin_client)
-    other, _ = exit_check(admin_client)
+def race_requests(admin_client, urls, bodies):
     barrier = Barrier(2)
 
     def send(client, path, request):
@@ -241,14 +257,25 @@ def test_concurrent_confirmation(admin_client, clock, database, replay):
         ThreadPoolExecutor(2) as pool,
     ):
         sign_in(second)
-        results = list(
+        return list(
             pool.map(
                 send,
                 [admin_client, second],
-                [url, url if replay else other.removesuffix("exit") + "checkout"],
-                [body, body if replay else {**body, "request_id": str(uuid4())}],
+                urls,
+                bodies,
             )
         )
+
+
+@pytest.mark.parametrize("replay", [True, False])
+def test_concurrent_confirmation(admin_client, clock, database, replay):
+    _, url, body = setup_visit(admin_client)
+    other, _ = exit_check(admin_client)
+    results = race_requests(
+        admin_client,
+        [url, url if replay else other.removesuffix("exit") + "checkout"],
+        [body, body if replay else {**body, "request_id": str(uuid4())}],
+    )
     assert sorted(r.status_code for r in results) == (
         [200, 200] if replay else [200, 409]
     )
@@ -275,3 +302,200 @@ def test_failed_commit_leaves_no_quote_or_transition(
         assert db.scalar(select(ParkingVisit.state)) == "ACTIVE"
         assert db.get(VisitEvent, UUID(body["request_id"])) is None
     assert admin_client.post(url, json=body).status_code == 200
+
+
+def cash_request(body, saved):
+    return {
+        **body,
+        "request_id": str(uuid4()),
+        "checkout_id": saved["checkout"]["id"],
+        "expected_version": saved["version"],
+        "amount_rupiah": saved["checkout"]["payable_rupiah"],
+    }
+
+
+def test_cash_requires_full_server_amount_verified_actor_and_original_reference(
+    admin_client, clock, database
+):
+    client = admin_client
+    visit, url, body = setup_visit(client)
+    frozen = client.post(url, json=body).json()
+    assert not frozen["opening_authorized"] and frozen["receipt"] is None
+    cash = cash_request(body, frozen)
+    confirm = {**cash, "cash_received": True}
+    reserve, settle = url + "/reserve", url + "/settle"
+    assert (
+        client.post(
+            url, json={k: v for k, v in cash.items() if k != "amount_rupiah"}
+        ).status_code
+        == 409
+    )
+    assert client.post(settle, json=confirm).status_code == 409
+    for bad in [
+        {"amount_rupiah": 1},
+        {"request_id": body["request_id"]},
+        {"checkout_id": str(uuid4())},
+    ]:
+        assert client.post(reserve, json={**cash, **bad}).status_code == 409
+    for _ in range(2):
+        assert client.post(reserve, json=cash).json() == cash
+    for bad in [
+        {"cash_received": False},
+        {"cash_received": 1},
+        {"amount_rupiah": "5000"},
+        {"amount_rupiah": 0},
+        {"actor_id": str(uuid4())},
+    ]:
+        assert client.post(settle, json={**confirm, **bad}).status_code == 422
+    for bad in [
+        {"amount_rupiah": 4999},
+        {"amount_rupiah": 5001},
+        {"request_id": str(uuid4())},
+        {"checkout_id": str(uuid4())},
+        {"expected_version": 2},
+    ]:
+        assert client.post(settle, json={**confirm, **bad}).status_code == 409
+    assert (
+        client.post(settle, json=confirm, headers={"X-CSRF-Token": "wrong"}).status_code
+        == 403
+    )
+    make_operator(database)
+    sign_in(client, "operator@example.com")
+    assert client.post(settle, json=confirm).status_code == 404
+    other, read = exit_check(client)
+    on_hold = client.post(other, json=read).json()
+    assert not on_hold["can_cancel"] and not on_hold["cash_reference"]
+    assert (
+        client.post(
+            other.removesuffix("exit") + "checkout/settle", json=confirm
+        ).status_code
+        == 409
+    )
+    sign_in(client)
+    clock(hours=3)
+    result = client.post(settle, json=confirm).json()
+    assert result["state"] == "AWAITING_DEPARTURE" and result["opening_authorized"]
+    receipt = result["receipt"]
+    assert (
+        receipt["request_id"] == cash["request_id"] and receipt["amount_rupiah"] == 5000
+    )
+    assert receipt["actor_id"] == str(database[1]) and receipt["method"] == "CASH"
+    assert (
+        receipt["plate"] == visit["plate"]
+        and receipt["checkout_id"] == frozen["checkout"]["id"]
+    )
+    assert client.post(settle, json=confirm).json() == {
+        **result,
+        "opening_authorized": False,
+    }
+    assert client.post(settle, json={**confirm, "amount_rupiah": 1}).status_code == 409
+    assert (
+        client.post(reserve, json={**cash, "request_id": str(uuid4())}).status_code
+        == 409
+    )
+    with Session(database[0]) as db:
+        event = db.get(VisitEvent, UUID(receipt["request_id"]))
+        assert event.command == "settle_checkout" and event.state == result["state"]
+        assert event.occurred_at == datetime.fromisoformat(receipt["settled_at"])
+    for delete in [False, True]:
+        with (
+            pytest.raises(DBAPIError, match="immutable"),
+            Session(database[0]) as db,
+            db.begin(),
+        ):
+            row = db.get(ParkingSettlement, UUID(receipt["request_id"]))
+            if delete:
+                db.delete(row)
+            else:
+                row.amount_rupiah = 1
+    with pytest.raises(DBAPIError, match="parking receipts"):
+        command.downgrade(Config("alembic.ini"), "be35274cbfa5")
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_two_terminals_single_collection_and_settlement(
+    admin_client, clock, database, cancel
+):
+    _, url, body = setup_visit(admin_client)
+    saved = admin_client.post(url, json=body).json()
+    second, _ = exit_check(admin_client)
+    urls = [url, second.removesuffix("exit") + "checkout"]
+    cash = [cash_request(body, saved) for _ in urls]
+    reservations = race_requests(admin_client, [u + "/reserve" for u in urls], cash)
+    assert sorted(r.status_code for r in reservations) == [200, 409]
+    winner = next(i for i, r in enumerate(reservations) if r.status_code == 200)
+    settle = urls[winner] + "/settle"
+    confirm = {**cash[winner], "cash_received": True}
+    results = race_requests(
+        admin_client,
+        [settle, urls[1 - winner] + "/cancel" if cancel else settle],
+        [confirm, cancellation(body, saved) if cancel else confirm],
+    )
+    assert [r.status_code for r in results] == [200, 409 if cancel else 200]
+    assert sum(r.json().get("opening_authorized", False) for r in results) == 1
+    if not cancel:
+        assert results[0].json()["receipt"] == results[1].json()["receipt"]
+    with Session(database[0]) as db:
+        assert db.scalar(select(func.count()).select_from(ParkingSettlement)) == 1
+        assert db.scalar(select(func.count()).select_from(VisitEvent)) == 4
+        assert db.scalar(select(ParkingVisit.state)) == "AWAITING_DEPARTURE"
+
+
+@pytest.mark.parametrize("free", [False, True])
+def test_failed_settlement_commit_grants_nothing_and_retries_once(
+    admin_client, clock, database, monkeypatch, free
+):
+    client = admin_client
+    if free:
+        configure(client)
+        enroll(client)
+    _, url, body = setup_visit(client)
+    if not free:
+        cash = cash_request(body, client.post(url, json=body).json())
+        client.post(url + "/reserve", json=cash).raise_for_status()
+        body = {**cash, "cash_received": True}
+        url += "/settle"
+
+    def fail(db):
+        raise SQLAlchemyError("commit failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "commit", fail)
+        failed = client.post(url, json=body)
+        assert failed.status_code == 503 and "opening_authorized" not in failed.json()
+    with Session(database[0]) as db:
+        assert db.scalar(select(ParkingSettlement)) is None
+        assert db.get(VisitEvent, UUID(body["request_id"])) is None
+        assert db.scalar(select(ParkingVisit.state)) == (
+            "ACTIVE" if free else "CHECKOUT_PENDING"
+        )
+        assert db.scalar(select(ParkingCheckout.status)) == (
+            None if free else "payment_pending"
+        )
+    assert client.post(url, json=body).json()["opening_authorized"]
+    assert not client.post(url, json=body).json()["opening_authorized"]
+
+
+def test_confirm_existing_zero_checkout_preserves_original_quote(
+    admin_client, clock, database
+):
+    client = admin_client
+    configure(client)
+    enroll(client)
+    visit, url, body = setup_visit(client)
+    checkout_id = advance(database, visit, "confirm_checkout")
+    clock(days=2)
+    resume = {**body, "expected_version": 3, "checkout_id": checkout_id}
+    saved = client.post(url, json=resume).json()
+    assert (
+        saved["opening_authorized"]
+        and saved["receipt"]["method"] == "NO_PAYMENT_REQUIRED"
+    )
+    assert (
+        saved["checkout"]["id"] == checkout_id
+        and saved["checkout"]["billable_microseconds"] == 0
+    )
+    assert client.post(url, json=resume).json() == {
+        **saved,
+        "opening_authorized": False,
+    }

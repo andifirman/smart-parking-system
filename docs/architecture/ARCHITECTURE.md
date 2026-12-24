@@ -14,8 +14,9 @@ entry outcomes in Parking operations. Inspection stays local to the
 diagnostic workflow. The [visit service](../../apps/api/app/services/visit_service.py)
 implements the transition graph, persistence, concurrency and replay checks.
 Operational handlers must verify the business preconditions below and commit
-their effects in the same transaction. Physical passage sensing and parking
-settlement integrations remain planned.
+their effects in the same transaction. Parking checkout now reserves cash collection and commits the receipt with
+the settlement event. Departure confirmation and physical passage sensing
+remain planned.
 
 ## System boundary
 

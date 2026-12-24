@@ -13,9 +13,15 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from apps.api.app.models.auth import User
+from apps.api.app.models.plate_attempt import PlateAttempt
 from apps.api.app.models.vehicle import Vehicle, VehicleChange
-from apps.api.app.models.visit import ParkingVisit, VisitEvent
-from apps.api.app.schemas.visit import AuthorizeEntry, EntrySnapshot, VisitCommand
+from apps.api.app.models.visit import ParkingCheckout, ParkingVisit, VisitEvent
+from apps.api.app.schemas.visit import (
+    AuthorizeEntry,
+    EntrySnapshot,
+    SettlementCommand,
+    VisitCommand,
+)
 from apps.api.app.services.visit_service import apply_command
 from conftest import sign_in
 from test_memberships import configure, enroll
@@ -35,7 +41,39 @@ def authorize(plate="b 123-aa"):
     )
 
 
+def reserve_for_test(db, body, actor_id):
+    checkout = db.get(ParkingCheckout, body.checkout_id)
+    db.add(
+        PlateAttempt(
+            id=body.exit_attempt_id,
+            actor_id=actor_id,
+            direction="exit",
+            lane="exit-1",
+            status="VERIFIED",
+            plate=db.get(ParkingVisit, body.visit_id).plate,
+            source="MANUAL",
+            reads=[],
+        )
+    )
+    db.flush()
+    checkout.cash_attempt_id = body.exit_attempt_id
+    checkout.cash_reference = body.request_id
+    checkout.status = "payment_pending"
+    db.flush()
+
+
 def change(event, action):
+    if action == "settle_checkout":
+        return SettlementCommand(
+            request_id=uuid4(),
+            visit_id=event.visit_id,
+            expected_version=event.version,
+            checkout_id=event.request_id,
+            exit_attempt_id=uuid4(),
+            occurred_at=event.occurred_at + timedelta(seconds=1),
+            amount_rupiah=5000,
+            cash_received=True,
+        )
     return VisitCommand(
         request_id=uuid4(),
         visit_id=event.visit_id,
@@ -115,6 +153,9 @@ def test_transition_matrix_audit_and_terminal_reentry(run, database, admin_clien
                 break
             conflict(run, authorize("B123AA"))
             body = change(event, action)
+            if action == "settle_checkout":
+                with Session(database[0]) as db, db.begin():
+                    reserve_for_test(db, body, database[1])
             previous = event
             event = run(body)
             assert event.previous_state == previous.state
@@ -211,10 +252,12 @@ def test_concurrent_normalized_plate_same_reference_and_competing_changes(
     a, b = race(run, body, body)
     assert a.recorded_at == b.recorded_at and a.version == b.version == 2
     checkout = run(change(a, "confirm_checkout"))
-    (winner,) = race(
-        run, change(checkout, "cancel_checkout"), change(checkout, "settle_checkout")
-    )
-    assert winner.state in ("ACTIVE", "AWAITING_DEPARTURE")
+    payment = change(checkout, "settle_checkout")
+    conflict(run, payment)
+    with Session(database[0]) as db, db.begin():
+        reserve_for_test(db, payment, database[1])
+    (winner,) = race(run, change(checkout, "cancel_checkout"), payment)
+    assert winner.state == "AWAITING_DEPARTURE"
     with Session(database[0]) as db:
         for table, count in [
             (ParkingVisit, 1),

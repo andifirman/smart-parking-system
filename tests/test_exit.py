@@ -1,7 +1,7 @@
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from apps.api.app import main
@@ -15,7 +15,7 @@ from test_entry_passage import authorize, simulation
 from test_operations import IMAGE
 from test_pricing import create_rate, select_default
 from test_vehicles import make_operator, register
-from test_visits import change
+from test_visits import change, reserve_for_test
 
 
 @pytest.fixture
@@ -59,6 +59,8 @@ def advance(database, visit, action):
         command = change(event, action).model_copy(
             update={"occurred_at": event.occurred_at}
         )
+        if action == "settle_checkout":
+            reserve_for_test(db, command, database[1])
         return str(apply_command(db, command, db.get(User, database[1])).request_id)
 
 
@@ -206,9 +208,14 @@ def test_unproven_settlement_requires_review(client, database):
     active = enter(client)
     url, body = exit_check(client)
     advance(database, active, "confirm_checkout")
-    paid = advance(database, active, "settle_checkout")
+    # Simulate a pre-migration settled visit without a parking receipt.
     with Session(database[0]) as db, db.begin():
-        db.execute(delete(VisitEvent).where(VisitEvent.request_id == UUID(paid)))
+        visit = db.get(ParkingVisit, UUID(active["id"]))
+        visit.state = "AWAITING_DEPARTURE"
+        event = db.scalar(select(VisitEvent).where(VisitEvent.version == visit.version))
+        event.command = "settle_checkout"
+        event.previous_state = "CHECKOUT_PENDING"
+        event.state = visit.state
     held = client.post(url, json=body).json()
     assert held["event"] is None and held["action"] == "review_history"
 

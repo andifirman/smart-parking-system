@@ -3,6 +3,12 @@ import type { components } from "./api-schema";
 export type CheckoutRequest = components["schemas"]["CheckoutRequest"];
 export type CancelCheckoutRequest =
   components["schemas"]["CancelCheckoutRequest"];
+export type CashRequest = components["schemas"]["CashRequest"];
+export type CheckoutAction =
+  | CheckoutRequest
+  | CancelCheckoutRequest
+  | CashRequest
+  | components["schemas"]["CashConfirmation"];
 export type CheckoutResult = components["schemas"]["CheckoutResult"];
 export type ExitRequest = components["schemas"]["ExitRequest"];
 export type ExitResult = components["schemas"]["ExitResult"];

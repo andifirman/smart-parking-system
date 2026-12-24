@@ -409,6 +409,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/{attempt_id}/checkout/reserve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Collection */
+        post: operations["start_collection_api_operations__attempt_id__checkout_reserve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/{attempt_id}/checkout/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Cash */
+        post: operations["confirm_cash_api_operations__attempt_id__checkout_settle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/{attempt_id}/entry": {
         parameters: {
             query?: never;
@@ -826,6 +860,76 @@ export interface components {
             attempt: components["schemas"]["AttemptPublic"];
             result: components["schemas"]["AnprResult"];
         };
+        /** CashConfirmation */
+        CashConfirmation: {
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /** Cash Received */
+            cash_received: boolean;
+            /**
+             * Checkout Id
+             * Format: uuid
+             */
+            checkout_id: string;
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "exit";
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "exit-1";
+            /** Plate */
+            plate: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
+        };
+        /** CashRequest */
+        CashRequest: {
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /**
+             * Checkout Id
+             * Format: uuid
+             */
+            checkout_id: string;
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "exit";
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "exit-1";
+            /** Plate */
+            plate: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
+        };
         /** ChangePassword */
         ChangePassword: {
             /** Current Password */
@@ -861,6 +965,8 @@ export interface components {
         };
         /** CheckoutRequest */
         CheckoutRequest: {
+            /** Checkout Id */
+            checkout_id?: string | null;
             /**
              * Direction
              * @constant
@@ -890,10 +996,16 @@ export interface components {
         CheckoutResult: {
             checkout: components["schemas"]["CheckoutPublic"];
             /**
+             * Opening Authorized
+             * @default false
+             */
+            opening_authorized: boolean;
+            receipt?: components["schemas"]["ParkingReceipt"] | null;
+            /**
              * State
              * @enum {string}
              */
-            state: "CHECKOUT_PENDING" | "ACTIVE";
+            state: "CHECKOUT_PENDING" | "ACTIVE" | "AWAITING_DEPARTURE";
             /** Version */
             version: number;
         };
@@ -1145,11 +1257,14 @@ export interface components {
              * @default false
              */
             can_cancel: boolean;
+            /** Cash Reference */
+            cash_reference?: string | null;
             checkout?: components["schemas"]["CheckoutPublic"] | null;
             /** Customer Name */
             customer_name?: string | null;
             entry_attempt?: components["schemas"]["AttemptPublic"] | null;
             event?: components["schemas"]["ExitEvent"] | null;
+            receipt?: components["schemas"]["ParkingReceipt"] | null;
             /** Registered Plate */
             registered_plate?: string | null;
             visit?: components["schemas"]["VisitPublic"] | null;
@@ -1789,6 +1904,45 @@ export interface components {
              * @enum {string}
              */
             pricing_type: "flat" | "duration";
+        };
+        /** ParkingReceipt */
+        ParkingReceipt: {
+            /**
+             * Actor Id
+             * Format: uuid
+             */
+            actor_id: string;
+            /** Actor Name */
+            actor_name: string;
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /**
+             * Checkout Id
+             * Format: uuid
+             */
+            checkout_id: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "CASH" | "NO_PAYMENT_REQUIRED";
+            /** Plate */
+            plate: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Settled At
+             * Format: date-time
+             */
+            settled_at: string;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
         };
         /** PlateRead */
         PlateRead: {
@@ -2877,6 +3031,76 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CancelCheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_collection_api_operations__attempt_id__checkout_reserve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashRequest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_cash_api_operations__attempt_id__checkout_settle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashConfirmation"];
             };
         };
         responses: {

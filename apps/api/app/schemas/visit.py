@@ -111,6 +111,14 @@ class CheckoutCommand(VisitCommand):
     checkout_id: UUID | None = None
 
 
+class SettlementCommand(VisitCommand):
+    command: Literal["settle_checkout"] = "settle_checkout"
+    checkout_id: UUID
+    exit_attempt_id: UUID
+    amount_rupiah: Annotated[int, Field(strict=True, ge=0)]
+    cash_received: Annotated[bool, Field(strict=True)]
+
+
 class VisitPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID

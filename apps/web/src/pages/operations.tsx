@@ -21,8 +21,8 @@ import {
   sensorOptions,
   type AnprResult,
   type CaptureResult,
-  type CancelCheckoutRequest,
-  type CheckoutRequest,
+  type CashRequest,
+  type CheckoutAction,
   type CheckoutResult,
   type EntryRequest,
   type EntryResult,
@@ -32,8 +32,6 @@ import {
   type PlateReview,
 } from "@/lib/api";
 
-type CheckoutAction = CheckoutRequest | CancelCheckoutRequest;
-
 export function OperationsPage() {
   const camera = useCamera();
   const sensor = useQuery(sensorOptions);
@@ -41,7 +39,7 @@ export function OperationsPage() {
   const [direction, setDirection] = useState<CaptureDirection>("entry");
   const [id, setId] = useState(() => crypto.randomUUID());
   const [attempt, setAttempt] = useState<PlateAttempt>();
-  const [exit, setExit] = useState<ExitResult>();
+  const [exit, setExit] = useState<ExitResult & { authorized?: boolean }>();
   const [checkoutRetry, setCheckoutRetry] = useState<CheckoutAction>();
   const [entry, setEntry] = useState<EntryResult>();
   const [entryRequestId, setEntryRequestId] = useState(() =>
@@ -124,9 +122,22 @@ export function OperationsPage() {
       body: JSON.stringify(body),
     });
     try {
+      let authorizedReceipt: string | undefined;
       if (checkout) {
-        const path = "checkout_id" in checkout ? "checkout/cancel" : "checkout";
-        await request<CheckoutResult>(`${url}/${path}`, json(checkout));
+        const path =
+          "cash_received" in checkout
+            ? "/settle"
+            : "amount_rupiah" in checkout
+              ? "/reserve"
+              : "unpaid_confirmed" in checkout
+                ? "/cancel"
+                : "";
+        const saved = await request<CheckoutResult | CashRequest>(
+          `${url}/checkout${path}`,
+          json(checkout),
+        );
+        if ("opening_authorized" in saved && saved.opening_authorized)
+          authorizedReceipt = saved.receipt?.request_id;
         // A replay can return an earlier event. Only show the current visit.
         action = "exit";
       }
@@ -157,7 +168,14 @@ export function OperationsPage() {
           if (!signal.aborted) setEntry(saved);
         } else {
           const matched = await request<ExitResult>(`${url}/exit`, options);
-          if (!signal.aborted) setExit(matched);
+          if (!signal.aborted)
+            setExit({
+              ...matched,
+              authorized:
+                !!authorizedReceipt &&
+                matched.action === "verify_settlement" &&
+                matched.receipt?.request_id === authorizedReceipt,
+            });
         }
       } else if (action) {
         const saved = await request<PlateAttempt>(
@@ -390,6 +408,14 @@ export function OperationsPage() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
+            {checkoutRetry && "cash_received" in checkoutRetry && (
+              <Alert className="action-alert">
+                <AlertDescription>
+                  Payment status unknown. Do not collect again. Retry the
+                  original confirmation or recheck the visit.
+                </AlertDescription>
+              </Alert>
+            )}
             {result && (
               <figure className="capture-evidence">
                 <img
@@ -425,7 +451,9 @@ export function OperationsPage() {
               )}
               {checkoutRetry && (
                 <Button onClick={() => void submit(checkoutRetry)}>
-                  Retry checkout request
+                  {"cash_received" in checkoutRetry
+                    ? "Retry cash confirmation"
+                    : "Retry checkout request"}
                 </Button>
               )}
               {canCheck && (
@@ -447,7 +475,8 @@ export function OperationsPage() {
                 !entry &&
                 !pending &&
                 !checkoutRetry &&
-                !exit?.checkout && (
+                !exit?.checkout &&
+                !exit?.receipt && (
                   <Button
                     variant="outline"
                     onClick={() => {
@@ -470,16 +499,20 @@ export function OperationsPage() {
                     : "Cannot verify · Hold exit"}
                 </Button>
               )}
-              {locked && !pending && !entry && (
-                <Button
-                  variant={
-                    !canCheck && (resolved || ready) ? "default" : "outline"
-                  }
-                  onClick={reset}
-                >
-                  Next vehicle <ArrowRight data-icon="inline-end" />
-                </Button>
-              )}
+              {locked &&
+                !pending &&
+                !entry &&
+                !exit?.cash_reference &&
+                !checkoutRetry && (
+                  <Button
+                    variant={
+                      !canCheck && (resolved || ready) ? "default" : "outline"
+                    }
+                    onClick={reset}
+                  >
+                    Next vehicle <ArrowRight data-icon="inline-end" />
+                  </Button>
+                )}
             </div>
             <p className="recognition-note">
               {entry?.simulation_enabled

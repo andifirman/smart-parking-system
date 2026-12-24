@@ -772,3 +772,143 @@ test("checkout reuses a lost request, shows server totals and requires verified 
   await expect(frozen).toHaveCount(0);
   expect(version).toBe(4);
 });
+
+for (const amount of [0, 5000]) {
+  test(`parking receipt for Rp${amount} grants no repeat opening`, async ({
+    page,
+  }) => {
+    const plate = "B1497LK";
+    const visit = { id: "current-visit", plate, lane: "entry-1" };
+    const bill = {
+      id: "checkout-1",
+      visit_id: visit.id,
+      confirmed_at: "2025-01-01T02:00:00Z",
+      billable_microseconds: 3600000000,
+      regular_rupiah: 5000,
+      discount_rupiah: 5000 - amount,
+      payable_rupiah: amount,
+    };
+    const receipt = {
+      request_id: "zero-reference",
+      method: amount ? "CASH" : "NO_PAYMENT_REQUIRED",
+      amount_rupiah: amount,
+      actor_name: "Ayu",
+      settled_at: bill.confirmed_at,
+    };
+    let action = "checkout";
+    let reservation: Record<string, unknown> | undefined;
+    await page.route("**/api/operations/*/review", (route) =>
+      route.fulfill({
+        json: {
+          id: "exit",
+          direction: "exit",
+          lane: "exit-1",
+          status: "VERIFIED",
+          source: "MANUAL",
+          reads: [],
+          plate,
+        },
+      }),
+    );
+    await page.route("**/api/operations/*/exit", (route) => {
+      const settled = action === "verify_settlement";
+      const pending = action === "resume_checkout";
+      return route.fulfill({
+        json: {
+          action,
+          visit: {
+            ...visit,
+            version: settled ? 4 : pending ? 3 : 2,
+            state: settled
+              ? "AWAITING_DEPARTURE"
+              : pending
+                ? "CHECKOUT_PENDING"
+                : "ACTIVE",
+          },
+          checkout: pending || settled ? bill : null,
+          can_cancel: pending && !reservation,
+          cash_reference: pending ? reservation?.request_id : null,
+          receipt: settled ? receipt : null,
+        },
+      });
+    });
+    await page.route("**/api/operations/*/checkout", (route) => {
+      action = amount ? "resume_checkout" : "verify_settlement";
+      return route.fulfill({
+        json: {
+          checkout: bill,
+          opening_authorized: !amount,
+          receipt: amount ? null : receipt,
+        },
+      });
+    });
+    await page.route("**/api/operations/*/checkout/reserve", (route) => {
+      expect(amount).toBeGreaterThan(0);
+      expect(reservation).toBeUndefined();
+      reservation = route.request().postDataJSON();
+      expect(reservation).toEqual({
+        direction: "exit",
+        lane: "exit-1",
+        plate,
+        expected_version: 3,
+        visit_id: visit.id,
+        request_id: expect.any(String),
+        checkout_id: bill.id,
+        amount_rupiah: amount,
+      });
+      return route.fulfill({ json: reservation });
+    });
+    await page.route("**/api/operations/*/checkout/settle", (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        ...reservation,
+        cash_received: true,
+      });
+      expect(route.request().headers()["x-csrf-token"]).toBe(
+        authSession.csrf_token,
+      );
+      if (action !== "verify_settlement") {
+        action = "verify_settlement";
+        receipt.request_id = route.request().postDataJSON().request_id;
+        return route.abort("failed");
+      }
+      return route.fulfill({
+        json: { checkout: bill, opening_authorized: false, receipt },
+      });
+    });
+    await page.goto("/operations");
+    await page.getByRole("radio", { name: "Exit" }).click();
+    await input(page, "Exit").fill(plate);
+    await button(page, "Verify plate").click();
+    await button(page, "Find open visit").click();
+    await button(page, "Confirm checkout").click();
+    if (amount) {
+      await button(page, "Start cash collection").click();
+      const confirm = button(page, "Confirm cash received");
+      await expect(confirm).toBeDisabled();
+      await expect(button(page, "Cancel checkout")).toHaveCount(0);
+      await page
+        .getByRole("checkbox", { name: /I received the full.*5\.000/ })
+        .click();
+      await confirm.click();
+      await expect(page.getByText(/Payment status unknown/)).toBeVisible();
+      await button(page, "Retry cash confirmation").click();
+    } else {
+      await expect(
+        page.getByText("Exit authorized", { exact: true }),
+      ).toBeVisible();
+      await button(page, "Recheck visit").click();
+    }
+    const proof = page.getByRole("region", { name: "Parking receipt" });
+    await expect(proof).toContainText(
+      amount ? /Cash received.*5\.000/ : /No payment required.*0/,
+    );
+    await expect(proof).toContainText("No new opening authorized");
+    await expect(button(page, "Start cash collection")).toHaveCount(0);
+    await expect(button(page, "Cancel checkout")).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+}
