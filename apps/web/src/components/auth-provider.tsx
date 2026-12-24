@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { AuthContext } from "@/hooks/auth-context";
 import { ApiError, request, setApiSession, type AuthSession } from "@/lib/api";
+import { clearCashReview } from "@/lib/cash-review";
 import { forgetPendingMembershipPayment } from "@/lib/pending-membership-payment";
 
 const sessionKey = ["auth-session"];
@@ -14,6 +15,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const clearPrivateData = useCallback(() => {
     forgetPendingMembershipPayment();
+    clearCashReview();
     const privateQueries: QueryFilters = {
       predicate: (query) => query.meta?.public !== true,
     };

@@ -434,13 +434,12 @@ and includes all time since entry, including the cancelled checkout period.
   frozen before the upgrade, verify the vehicle and choose **Confirm zero
   balance**. The original bill stays intact.
 - For a positive total, select **Start cash collection** before taking cash.
-  Wait for the full amount checkbox. Only the reserving attempt can confirm
-  the payment. Other terminals cannot collect or cancel it.
+  Wait for the full amount checkbox. Other terminals cannot start a second
+  collection or cancel the reserved checkout.
 - Check that you received the full amount, tick the checkbox and choose
   **Confirm cash received**. If the response is lost, **Retry cash confirmation**
   uses the same reference. **Recheck visit** retrieves the current status.
-  Never take cash twice. If the original attempt is unavailable or cash
-  custody is uncertain, hold the exit for reconciliation.
+  Never take cash twice. A cash report can exist without a saved receipt.
 
 The receipt, audit event and `AWAITING_DEPARTURE` transition commit together.
 Only the first successful confirmation can authorize exit. Verify the vehicle
@@ -448,6 +447,25 @@ and lane before departure. No physical barrier moves and the visit stays open.
 Parking receipts are separate from membership payments. Migration
 `3e73ebe8a14f` blocks downgrades that would erase receipts or cash reservations.
 Migration `be35274cbfa5` protects checkout history.
+
+### Recover an interrupted cash payment
+
+1. After a reload or staff change, check **Parking operations** for a cash
+   review warning. Verify the physical plate again in **Exit** and select
+   **Find open visit**. The warning alone identifies no customer or vehicle.
+2. If a receipt exists, check its amount and vehicle. A repeated lookup
+   grants no new opening. If the bill is reserved or cash has been reported,
+   compare the original collection with the outgoing cashier and cash drawer.
+3. Only when the full amount is accounted for, describe how you checked it,
+   tick the confirmation and choose **Reconcile cash received**. This records
+   the reviewing operator and reason against the original payment reference.
+   Reconciliation leaves the exit on hold for departure review.
+4. If cash is missing, disputed or unverified, hold the exit and escalate to
+   an admin. A timeout or session change never releases the reservation.
+
+Migration `54d8256bf423` preserves prior receipts and blocks downgrades that
+would discard cash reports. Run `uv run alembic upgrade head` before using
+the updated API.
 
 ## Inspection camera and Arduino trigger
 

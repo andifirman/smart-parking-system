@@ -358,6 +358,23 @@ export interface paths {
         patch: operations["status_change_api_memberships__member_id__status_patch"];
         trace?: never;
     };
+    "/api/operations/cash-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check Cash Review */
+        get: operations["check_cash_review_api_operations_cash_review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/{attempt_id}/capture": {
         parameters: {
             query?: never;
@@ -403,6 +420,23 @@ export interface paths {
         put?: never;
         /** Cancel Checkout */
         post: operations["cancel_checkout_api_operations__attempt_id__checkout_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/{attempt_id}/checkout/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reconcile Cash */
+        post: operations["reconcile_cash_api_operations__attempt_id__checkout_reconcile_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -896,6 +930,39 @@ export interface components {
              */
             visit_id: string;
         };
+        /** CashReconciliation */
+        CashReconciliation: {
+            /** Amount Rupiah */
+            amount_rupiah: number;
+            /** Cash Received */
+            cash_received: boolean;
+            /**
+             * Checkout Id
+             * Format: uuid
+             */
+            checkout_id: string;
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "exit";
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "exit-1";
+            /** Plate */
+            plate: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
+        };
         /** CashRequest */
         CashRequest: {
             /** Amount Rupiah */
@@ -929,6 +996,14 @@ export interface components {
              * Format: uuid
              */
             visit_id: string;
+        };
+        /** CashReview */
+        CashReview: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "clear" | "reserved" | "reported" | "settled" | "cancelled";
         };
         /** ChangePassword */
         ChangePassword: {
@@ -1259,6 +1334,8 @@ export interface components {
             can_cancel: boolean;
             /** Cash Reference */
             cash_reference?: string | null;
+            /** Cash Status */
+            cash_status?: ("reserved" | "reported") | null;
             checkout?: components["schemas"]["CheckoutPublic"] | null;
             /** Customer Name */
             customer_name?: string | null;
@@ -2945,6 +3022,37 @@ export interface operations {
             };
         };
     };
+    check_cash_review_api_operations_cash_review_get: {
+        parameters: {
+            query?: {
+                checkout_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashReview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     capture_vehicle_api_operations__attempt_id__capture_post: {
         parameters: {
             query: {
@@ -3031,6 +3139,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CancelCheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconcile_cash_api_operations__attempt_id__checkout_reconcile_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashReconciliation"];
             };
         };
         responses: {

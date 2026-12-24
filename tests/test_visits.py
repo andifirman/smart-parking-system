@@ -56,6 +56,8 @@ def reserve_for_test(db, body, actor_id):
         )
     )
     db.flush()
+    checkout.cash_report_attempt_id = body.exit_attempt_id
+    checkout.cash_reported_at = checkout.confirmed_at
     checkout.cash_attempt_id = body.exit_attempt_id
     checkout.cash_reference = body.request_id
     checkout.status = "payment_pending"

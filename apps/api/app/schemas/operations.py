@@ -79,11 +79,14 @@ class ExitRequest(BaseModel):
     clean_plate = field_validator("plate")(VehicleInput.clean_plate.__func__)
 
 
-class CheckoutRequest(ExitRequest):
-    checkout_id: UUID | None = None
-    request_id: UUID
+class CheckoutTarget(ExitRequest):
     visit_id: UUID
     expected_version: Annotated[int, Field(strict=True, ge=1)]
+
+
+class CheckoutRequest(CheckoutTarget):
+    checkout_id: UUID | None = None
+    request_id: UUID
 
 
 class CancelCheckoutRequest(CheckoutRequest):
@@ -106,7 +109,9 @@ class CashRequest(CheckoutRequest):
     amount_rupiah: Annotated[int, Field(strict=True, gt=0)]
 
 
-class CashConfirmation(CashRequest):
+class CashEvidence(CheckoutTarget):
+    checkout_id: UUID
+    amount_rupiah: Annotated[int, Field(strict=True, gt=0)]
     cash_received: Annotated[bool, Field(strict=True)]
 
     @field_validator("cash_received")
@@ -115,6 +120,26 @@ class CashConfirmation(CashRequest):
         if not value:
             raise ValueError("Confirm receipt of the full cash amount.")
         return value
+
+
+class CashConfirmation(CashEvidence):
+    request_id: UUID
+
+
+class CashReconciliation(CashEvidence):
+    reason: Annotated[str, Field(min_length=1, max_length=500)]
+    clean_reason = field_validator("reason")(VehicleUpdate.clean_reason.__func__)
+
+    @field_validator("reason")
+    @classmethod
+    def require_reason(cls, value: str | None) -> str:
+        if not value:
+            raise ValueError("Describe how the cash was verified.")
+        return value
+
+
+class CashReview(BaseModel):
+    status: Literal["clear", "reserved", "reported", "settled", "cancelled"]
 
 
 class ParkingReceipt(BaseModel):
@@ -173,5 +198,6 @@ class ExitResult(BaseModel):
     event: ExitEvent | None = None
     checkout: CheckoutPublic | None = None
     can_cancel: bool = False
+    cash_status: Literal["reserved", "reported"] | None = None
     cash_reference: UUID | None = None
     receipt: ParkingReceipt | None = None

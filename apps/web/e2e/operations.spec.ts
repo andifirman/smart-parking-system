@@ -9,6 +9,9 @@ const input = (page: Page, mode = "Entry") =>
   page.getByLabel(`${mode} plate`, { exact: true });
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/operations/cash-review*", (route) =>
+    route.fulfill({ json: { status: "clear" } }),
+  );
   await page.route("**/api/auth/session", (route) =>
     route.fulfill({ json: authSession }),
   );
@@ -773,14 +776,15 @@ test("checkout reuses a lost request, shows server totals and requires verified 
   expect(version).toBe(4);
 });
 
-for (const amount of [0, 5000]) {
-  test(`parking receipt for Rp${amount} grants no repeat opening`, async ({
+for (const scenario of ["free", "retry", "reload", "handover"]) {
+  const amount = scenario === "free" ? 0 : 5000;
+  test(`parking receipt for Rp${amount} grants no repeat opening after ${scenario}`, async ({
     page,
   }) => {
     const plate = "B1497LK";
     const visit = { id: "current-visit", plate, lane: "entry-1" };
     const bill = {
-      id: "checkout-1",
+      id: "027a2171-51b2-4a05-9c43-d215848c3a1c",
       visit_id: visit.id,
       confirmed_at: "2025-01-01T02:00:00Z",
       billable_microseconds: 3600000000,
@@ -789,6 +793,7 @@ for (const amount of [0, 5000]) {
       payable_rupiah: amount,
     };
     const receipt = {
+      checkout_id: bill.id,
       request_id: "zero-reference",
       method: amount ? "CASH" : "NO_PAYMENT_REQUIRED",
       amount_rupiah: amount,
@@ -797,6 +802,19 @@ for (const amount of [0, 5000]) {
     };
     let action = "checkout";
     let reservation: Record<string, unknown> | undefined;
+    let reported = false;
+    const status = () =>
+      reported ? "reported" : reservation ? "reserved" : "clear";
+    await page.route("**/api/operations/cash-review*", (route) => {
+      const scoped = new URL(route.request().url()).searchParams.get(
+        "checkout_id",
+      );
+      if (scoped) expect(scoped).toBe(bill.id);
+      const value = action === "verify_settlement" ? "settled" : status();
+      return route.fulfill({
+        json: { status: scoped ? value : reservation ? "reserved" : "clear" },
+      });
+    });
     await page.route("**/api/operations/*/review", (route) =>
       route.fulfill({
         json: {
@@ -827,7 +845,8 @@ for (const amount of [0, 5000]) {
           },
           checkout: pending || settled ? bill : null,
           can_cancel: pending && !reservation,
-          cash_reference: pending ? reservation?.request_id : null,
+          cash_reference: pending && !reported ? reservation?.request_id : null,
+          cash_status: pending && reservation ? status() : null,
           receipt: settled ? receipt : null,
         },
       });
@@ -867,19 +886,44 @@ for (const amount of [0, 5000]) {
         authSession.csrf_token,
       );
       if (action !== "verify_settlement") {
-        action = "verify_settlement";
         receipt.request_id = route.request().postDataJSON().request_id;
+        if (scenario === "handover") {
+          reported = true;
+          return route.fulfill({
+            status: 503,
+            json: { detail: "Receipt storage failed" },
+          });
+        }
+        action = "verify_settlement";
         return route.abort("failed");
       }
       return route.fulfill({
         json: { checkout: bill, opening_authorized: false, receipt },
       });
     });
+    const reason = "Matched cash in the drawer with the outgoing cashier";
+    await page.route("**/api/operations/*/checkout/reconcile", (route) => {
+      expect(route.request().headers()["x-csrf-token"]).toBe("new-session");
+      expect(route.request().postDataJSON()).toEqual({
+        ...reservation,
+        request_id: undefined,
+        cash_received: true,
+        reason,
+      });
+      expect(route.request().postDataJSON()).not.toHaveProperty("request_id");
+      action = "verify_settlement";
+      return route.fulfill({
+        json: { checkout: bill, opening_authorized: false, receipt },
+      });
+    });
+    async function verifyExit() {
+      await page.getByRole("radio", { name: "Exit" }).click();
+      await input(page, "Exit").fill(plate);
+      await button(page, "Verify plate").click();
+      await button(page, "Find open visit").click();
+    }
     await page.goto("/operations");
-    await page.getByRole("radio", { name: "Exit" }).click();
-    await input(page, "Exit").fill(plate);
-    await button(page, "Verify plate").click();
-    await button(page, "Find open visit").click();
+    await verifyExit();
     await button(page, "Confirm checkout").click();
     if (amount) {
       await button(page, "Start cash collection").click();
@@ -891,7 +935,56 @@ for (const amount of [0, 5000]) {
         .click();
       await confirm.click();
       await expect(page.getByText(/Payment status unknown/)).toBeVisible();
-      await button(page, "Retry cash confirmation").click();
+      if (scenario === "retry") {
+        await button(page, "Retry cash confirmation").click();
+      } else {
+        if (scenario === "handover") {
+          await page.route("**/api/auth/session", (route) =>
+            route.fulfill({
+              json: {
+                ...authSession,
+                csrf_token: "new-session",
+                user: {
+                  ...authSession.user,
+                  id: "other",
+                  display_name: "Other operator",
+                },
+              },
+            }),
+          );
+        }
+        await page.reload();
+        await expect(
+          page.getByText(
+            scenario === "handover"
+              ? "Cash review required"
+              : "Cash receipt recorded",
+          ),
+        ).toBeVisible();
+        await expect(page.getByText(plate)).toHaveCount(0);
+        await expect(button(page, "Retry cash confirmation")).toHaveCount(0);
+        if (scenario === "handover") {
+          expect(
+            await page.evaluate(() =>
+              sessionStorage.getItem("parking:cash-review"),
+            ),
+          ).toBeNull();
+        }
+        await verifyExit();
+        if (scenario === "handover") {
+          await expect(page.getByText(/Cash reported received/)).toBeVisible();
+          await expect(button(page, "Start cash collection")).toHaveCount(0);
+          await expect(button(page, "Cancel checkout")).toHaveCount(0);
+          const reconcile = button(page, "Reconcile cash received");
+          await expect(reconcile).toBeDisabled();
+          await page
+            .getByRole("checkbox", { name: /already received/ })
+            .click();
+          await expect(reconcile).toBeDisabled();
+          await page.getByLabel("How did you verify the cash?").fill(reason);
+          await reconcile.click();
+        }
+      }
     } else {
       await expect(
         page.getByText("Exit authorized", { exact: true }),

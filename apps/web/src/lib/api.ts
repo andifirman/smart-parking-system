@@ -4,11 +4,13 @@ export type CheckoutRequest = components["schemas"]["CheckoutRequest"];
 export type CancelCheckoutRequest =
   components["schemas"]["CancelCheckoutRequest"];
 export type CashRequest = components["schemas"]["CashRequest"];
+export type CashReview = components["schemas"]["CashReview"];
 export type CheckoutAction =
   | CheckoutRequest
   | CancelCheckoutRequest
   | CashRequest
-  | components["schemas"]["CashConfirmation"];
+  | components["schemas"]["CashConfirmation"]
+  | components["schemas"]["CashReconciliation"];
 export type CheckoutResult = components["schemas"]["CheckoutResult"];
 export type ExitRequest = components["schemas"]["ExitRequest"];
 export type ExitResult = components["schemas"]["ExitResult"];

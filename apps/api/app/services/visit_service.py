@@ -229,7 +229,14 @@ def apply_command(
                 if body.cash_received and (
                     checkout.status != "payment_pending"
                     or checkout.cash_reference != body.request_id
-                    or checkout.cash_attempt_id != body.exit_attempt_id
+                    or not checkout.cash_reported_at
+                    or (
+                        not body.reason
+                        and (
+                            checkout.cash_attempt_id != body.exit_attempt_id
+                            or checkout.cash_report_attempt_id != body.exit_attempt_id
+                        )
+                    )
                 ):
                     raise HTTPException(
                         409, "Verify the current cash collection before continuing."

@@ -162,6 +162,10 @@ class ParkingCheckout(Base):
     cash_attempt_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("plate_attempts.id")
     )
+    cash_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cash_report_attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plate_attempts.id")
+    )
     cancellation_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("parking_visit_events.request_id"), unique=True
     )
@@ -182,6 +186,12 @@ class ParkingCheckout(Base):
             "(cash_reference IS NULL OR (status IN ('payment_pending','settled') AND payable_rupiah > 0))",
             name="valid_cash_reservation",
         ),
+        CheckConstraint(
+            "(cash_reported_at IS NULL) = (cash_report_attempt_id IS NULL) AND "
+            "(cash_reported_at IS NULL OR (cash_reference IS NOT NULL AND cash_reported_at >= confirmed_at))",
+            name="valid_cash_report",
+        ),
+        Index("ix_pending_cash", id, postgresql_where=status == "payment_pending"),
         Index(
             "uq_current_checkout",
             visit_id,
@@ -189,6 +199,12 @@ class ParkingCheckout(Base):
             postgresql_where=cancellation_id.is_(None),
         ),
     )
+
+    @property
+    def cash_status(self) -> str | None:
+        if self.status != "payment_pending":
+            return None
+        return "reported" if self.cash_reported_at else "reserved"
 
     @property
     def can_cancel(self) -> bool:

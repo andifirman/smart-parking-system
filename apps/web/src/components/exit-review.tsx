@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import type {
   CheckoutRequest,
   CheckoutAction,
-  CashRequest,
   ExitResult,
   PlateAttempt,
 } from "@/lib/api";
@@ -186,6 +185,7 @@ export function ExitReview({
               </dl>
               {!receipt &&
                 !match.cash_reference &&
+                !match.cash_status &&
                 (bill.payable_rupiah === 0 ? (
                   <p className="mt-2">
                     No payment required. Await settlement before departure.
@@ -221,18 +221,17 @@ export function CheckoutActions({
   const { visit, checkout, cash_reference: reference } = match;
   if (!visit) return null;
 
-  const requestBody = (
-    requestId: string = crypto.randomUUID(),
-  ): CheckoutRequest => {
-    return {
-      direction: "exit",
-      lane: "exit-1",
-      plate,
-      visit_id: visit.id,
-      expected_version: visit.version,
-      request_id: requestId,
-    };
-  };
+  const target = {
+    direction: "exit",
+    lane: "exit-1",
+    plate,
+    visit_id: visit.id,
+    expected_version: visit.version,
+  } as const;
+  const requestBody = (): CheckoutRequest => ({
+    ...target,
+    request_id: crypto.randomUUID(),
+  });
 
   if (match.action === "checkout") {
     return (
@@ -249,18 +248,52 @@ export function CheckoutActions({
       </Button>
     );
   }
-  const cash = (): CashRequest => ({
-    ...requestBody(reference ?? undefined),
+  const cash = {
+    ...target,
     checkout_id: checkout.id,
     amount_rupiah: checkout.payable_rupiah,
-  });
-  if (reference) {
+  };
+  if (reference || match.cash_status) {
+    const reported = match.cash_status === "reported";
     return (
-      <div className="grid w-full gap-3">
-        <p>
-          Cash collection in progress. Check the cash already received before
-          continuing. Never collect twice.
+      <form
+        className="grid w-full gap-3"
+        aria-label="Verify cash custody"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!received || (!reference && !reason.trim())) return;
+          const payment = { ...cash, cash_received: true };
+          submit(
+            reference
+              ? { ...payment, request_id: reference }
+              : { ...payment, reason: reason.trim() },
+          );
+        }}
+      >
+        <p className="font-semibold">
+          {reported
+            ? "Cash reported received. Receipt not saved."
+            : reference
+              ? "Cash collection in progress."
+              : "Cash reserved. Receipt not confirmed."}
         </p>
+        <p>
+          {reference && !reported
+            ? "Check the cash already received before continuing. Never collect twice."
+            : "Do not collect again. Verify the original collection with staff and check the cash drawer. If uncertain, hold exit for review."}
+        </p>
+        {!reference && (
+          <>
+            <Label htmlFor="cash-evidence">How did you verify the cash?</Label>
+            <Input
+              id="cash-evidence"
+              required
+              maxLength={500}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </>
+        )}
         <div className="flex items-start gap-2">
           <Checkbox
             id="cash-received"
@@ -268,28 +301,34 @@ export function CheckoutActions({
             onCheckedChange={(value) => setReceived(value === true)}
           />
           <Label htmlFor="cash-received" className="leading-snug">
-            I received the full {formatRupiah(checkout.payable_rupiah)} in cash.
+            {reference
+              ? "I received the full"
+              : "I verified staff already received the full"}{" "}
+            {formatRupiah(checkout.payable_rupiah)} in cash.
           </Label>
         </div>
         <Button
-          disabled={!received}
-          onClick={() =>
-            submit({
-              ...cash(),
-              cash_received: true,
-            })
-          }
+          type="submit"
+          disabled={!received || (!reference && !reason.trim())}
         >
-          Confirm cash received
+          {!reference
+            ? "Reconcile cash received"
+            : reported
+              ? "Retry cash confirmation"
+              : "Confirm cash received"}
         </Button>
-      </div>
+      </form>
     );
   }
   if (!match.can_cancel) return null;
   if (!cancelling) {
     return (
       <>
-        <Button onClick={() => submit(cash())}>Start cash collection</Button>
+        <Button
+          onClick={() => submit({ ...cash, request_id: crypto.randomUUID() })}
+        >
+          Start cash collection
+        </Button>
         <Button variant="outline" onClick={() => setCancelling(true)}>
           Cancel checkout
         </Button>

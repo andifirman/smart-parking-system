@@ -288,6 +288,19 @@ their own scope, for example an outage affects a lane even if there is no visit.
   Reconcile the original reference and cash custody before recording or
   cancelling. Never instruct staff to collect the same cash twice.
 
+The checkout stores the first cash report time and the reporting attempt.
+A separate commit protects that report from a later receipt failure. The
+receipt transaction reacquires the locks and revalidates the exit. A missing
+report can also mean the request never arrived, so the reservation stays held.
+A fresh exit attempt requires an explicit custody check and reason before
+settlement. The server resolves the existing reference, audits the reviewing
+actor and suppresses opening permission on reconciliation.
+
+The authenticated cash review endpoint returns status only. The browser can
+retain a session-scoped checkout ID to check an interrupted response. The
+marker carries no payment command, plate, cash amount or evidence. Session
+cleanup removes it. A new operator verifies the plate before viewing details.
+
 ```mermaid
 sequenceDiagram
     participant UI as Operator
@@ -295,7 +308,8 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Gate as Lane
     UI->>API: Confirm cash for checkout with reference R
-    API->>DB: Verify state and commit receipt, transition and audit
+    API->>DB: Verify reservation and commit cash report
+    API->>DB: Recheck visit and commit receipt, transition and audit
     DB-->>API: Committed
     API--xUI: Response lost
     UI->>API: Resolve R for the same checkout
@@ -396,7 +410,7 @@ describe observable outcomes. These stages order dependencies, not completed wor
 | 1. Visit foundation | Implemented in the API and PostgreSQL | [Visit tests](../../tests/test_visits.py) cover the transition matrix, replay, concurrent writes, migration compatibility and rollback. |
 | 2. Entry | Identification, authorization and simulated passage are implemented. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
 | 3. Checkout | Exit matching, frozen bills and verified unpaid cancellation are implemented. | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
-| 4. Settlement and departure | Only membership receipts exist | Race cash submission with cancellation, lose responses, replay Rp0 and independently confirm departure. |
+| 4. Settlement and departure | Parking receipts and cash reconciliation are implemented. Departure confirmation remains pending. | Race cash submission with cancellation, lose responses, replay Rp0 and independently confirm departure. |
 | 5. Recovery | Unresolved cases and operator intervention | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |
 | 6. Evidence | Private retention and cleanup | Race expiry with holds, deny unauthorized reads and recover from file failures. |
 | 7. Software MVP | End-to-end verification | Pass AC-01–20 and RC-01–15 with simulated hardware. Check session cleanup and accessibility. Keep baseline regression checks green. |

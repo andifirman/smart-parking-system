@@ -9,6 +9,12 @@ import { CapturePlateReview } from "@/components/capture-plate-review";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/auth-context";
+import {
+  clearCashReview,
+  pendingCashReview,
+  rememberCashReview,
+} from "@/lib/cash-review";
 import { useCamera } from "@/hooks/use-camera";
 import {
   useSensorTrigger,
@@ -22,6 +28,7 @@ import {
   type AnprResult,
   type CaptureResult,
   type CashRequest,
+  type CashReview,
   type CheckoutAction,
   type CheckoutResult,
   type EntryRequest,
@@ -32,7 +39,19 @@ import {
   type PlateReview,
 } from "@/lib/api";
 
+function checkoutPath(action: CheckoutAction) {
+  if ("cash_received" in action)
+    return "reason" in action ? "/reconcile" : "/settle";
+  if ("amount_rupiah" in action) return "/reserve";
+  if ("unpaid_confirmed" in action) return "/cancel";
+  return "";
+}
+
 export function OperationsPage() {
+  const { session } = useAuth();
+  const [unconfirmed, setUnconfirmed] = useState(() =>
+    pendingCashReview(session!),
+  );
   const camera = useCamera();
   const sensor = useQuery(sensorOptions);
   const health = useQuery(healthOptions);
@@ -57,6 +76,25 @@ export function OperationsPage() {
 
   const unavailable = health.isError || health.data?.models_loaded === false;
   const locked = !!(pending || editing || attempt || error);
+  const bill = exit?.action === "resume_checkout" ? exit.checkout : null;
+  const reviewId = bill?.id ?? unconfirmed;
+  const review = useQuery({
+    queryKey: ["cash-review", reviewId],
+    queryFn: ({ signal }) =>
+      request<CashReview>(
+        "/api/operations/cash-review" +
+          (reviewId ? "?checkout_id=" + encodeURIComponent(reviewId) : ""),
+        { signal },
+      ),
+    enabled: !locked || !!bill,
+    refetchInterval: 5000,
+    gcTime: 0,
+    retry: false,
+  });
+  const changed =
+    bill &&
+    (review.isError ||
+      (review.data && review.data.status !== (exit?.cash_status ?? "clear")));
   const resolved =
     attempt && ["VERIFIED", "DENIED", "HELD"].includes(attempt.status);
   const ready = attempt?.status === "READY" && !editing;
@@ -124,16 +162,12 @@ export function OperationsPage() {
     try {
       let authorizedReceipt: string | undefined;
       if (checkout) {
-        const path =
-          "cash_received" in checkout
-            ? "/settle"
-            : "amount_rupiah" in checkout
-              ? "/reserve"
-              : "unpaid_confirmed" in checkout
-                ? "/cancel"
-                : "";
+        if ("cash_received" in checkout) {
+          rememberCashReview(session!, checkout.checkout_id);
+          setUnconfirmed(checkout.checkout_id);
+        }
         const saved = await request<CheckoutResult | CashRequest>(
-          `${url}/checkout${path}`,
+          `${url}/checkout${checkoutPath(checkout)}`,
           json(checkout),
         );
         if ("opening_authorized" in saved && saved.opening_authorized)
@@ -168,14 +202,24 @@ export function OperationsPage() {
           if (!signal.aborted) setEntry(saved);
         } else {
           const matched = await request<ExitResult>(`${url}/exit`, options);
-          if (!signal.aborted)
-            setExit({
-              ...matched,
-              authorized:
-                !!authorizedReceipt &&
-                matched.action === "verify_settlement" &&
-                matched.receipt?.request_id === authorizedReceipt,
-            });
+          if (signal.aborted) return;
+          if (
+            matched.receipt &&
+            matched.receipt.checkout_id ===
+              (checkout && "cash_received" in checkout
+                ? checkout.checkout_id
+                : unconfirmed)
+          ) {
+            clearCashReview();
+            setUnconfirmed(undefined);
+          }
+          setExit({
+            ...matched,
+            authorized:
+              !!authorizedReceipt &&
+              matched.action === "verify_settlement" &&
+              matched.receipt?.request_id === authorizedReceipt,
+          });
         }
       } else if (action) {
         const saved = await request<PlateAttempt>(
@@ -341,6 +385,24 @@ export function OperationsPage() {
               <h2 id="review-title">{label} review</h2>
               {locked && <span>#{id.slice(0, 8)}</span>}
             </div>
+            {(!locked || (error && unconfirmed && !checkoutRetry)) &&
+              (unconfirmed ||
+                review.isError ||
+                review.data?.status === "reserved") && (
+                <Alert className="action-alert">
+                  <AlertTitle>
+                    {review.data?.status === "settled"
+                      ? "Cash receipt recorded"
+                      : review.isError
+                        ? "Cash status unavailable"
+                        : "Cash review required"}
+                  </AlertTitle>
+                  <AlertDescription>
+                    Verify the vehicle in Exit and check the current receipt and
+                    cash custody. Do not collect again.
+                  </AlertDescription>
+                </Alert>
+              )}
             <div className="operation-status" role="status">
               {pending ? (
                 <span className="flex items-center gap-2">
@@ -411,8 +473,9 @@ export function OperationsPage() {
             {checkoutRetry && "cash_received" in checkoutRetry && (
               <Alert className="action-alert">
                 <AlertDescription>
-                  Payment status unknown. Do not collect again. Retry the
-                  original confirmation or recheck the visit.
+                  Payment status unknown. Cash was reported as received. Do not
+                  collect again. Retry the original confirmation or recheck the
+                  visit.
                 </AlertDescription>
               </Alert>
             )}
@@ -442,12 +505,25 @@ export function OperationsPage() {
               />
             )}
             <div className="operation-actions">
-              {exit && attempt?.plate && (
-                <CheckoutActions
-                  match={exit}
-                  plate={attempt.plate}
-                  submit={(body) => void submit(body)}
-                />
+              {changed ? (
+                <Alert>
+                  <AlertTitle>Recheck payment status</AlertTitle>
+                  <AlertDescription>
+                    {review.data?.status === "reserved"
+                      ? "Cash collection is reserved."
+                      : "The bill needs a fresh check."}{" "}
+                    Do not collect or cancel.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                exit &&
+                attempt?.plate && (
+                  <CheckoutActions
+                    match={exit}
+                    plate={attempt.plate}
+                    submit={(body) => void submit(body)}
+                  />
+                )
               )}
               {checkoutRetry && (
                 <Button onClick={() => void submit(checkoutRetry)}>

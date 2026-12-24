@@ -21,9 +21,13 @@ from apps.api.app.schemas.operations import (
     MAX_READS,
     CancelCheckoutRequest,
     CashConfirmation,
+    CashEvidence,
+    CashReconciliation,
     CashRequest,
+    CashReview,
     CheckoutRequest,
     CheckoutResult,
+    CheckoutTarget,
     Direction,
     EntryRequest,
     EntryResult,
@@ -145,6 +149,7 @@ def review_plate(
                 or_(
                     ParkingCheckout.exit_attempt_id == attempt.id,
                     ParkingCheckout.cash_attempt_id == attempt.id,
+                    ParkingCheckout.cash_report_attempt_id == attempt.id,
                 )
             )
         ):
@@ -311,8 +316,10 @@ def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
             event=event,
             checkout=checkout,
             can_cancel=checkout.can_cancel,
+            cash_status=checkout.cash_status if checkout.cash_reference else None,
             cash_reference=checkout.cash_reference
             if checkout.cash_attempt_id == attempt.id
+            and checkout.cash_report_attempt_id in (None, attempt.id)
             else None,
             **details,
         )
@@ -322,7 +329,7 @@ def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
 
 
 def _locked_exit(
-    db: Session, attempt: PlateAttempt, body: CheckoutRequest, action: str
+    db: Session, attempt: PlateAttempt, body: CheckoutTarget, action: str
 ) -> ExitResult:
     visit = db.get(ParkingVisit, body.visit_id, with_for_update=True)
     if not visit or visit.version != body.expected_version or not visit.vehicle_id:
@@ -333,6 +340,29 @@ def _locked_exit(
     if match.action != action or not match.visit or match.visit.id != visit.id:
         raise HTTPException(409, "Verify the current exit match before continuing.")
     return match
+
+
+def cash_review(db: Session, checkout_id: UUID | None) -> CashReview:
+    if checkout_id:
+        checkout = db.get(ParkingCheckout, checkout_id)
+        if not checkout:
+            raise HTTPException(404, "Checkout not found.")
+        if checkout.status == "settled" and not db.scalar(
+            select(ParkingSettlement.request_id).where(
+                ParkingSettlement.checkout_id == checkout_id
+            )
+        ):
+            raise HTTPException(409, "Missing settlement history. Request review.")
+        if checkout.status in ("settled", "cancelled"):
+            return CashReview(status=checkout.status)
+        return CashReview(status=checkout.cash_status or "clear")
+
+    pending = select(ParkingCheckout.id).where(
+        ParkingCheckout.status == "payment_pending"
+    )
+    return CashReview(
+        status="reserved" if db.scalar(pending.exists().select()) else "clear"
+    )
 
 
 def reserve_cash(
@@ -374,21 +404,74 @@ def reserve_cash(
     return body
 
 
+def _report_cash(
+    db: Session, attempt: PlateAttempt, body: CashConfirmation | CashReconciliation
+) -> UUID:
+    if isinstance(body, CashReconciliation):
+        # Resolve the reference on the server after handover.
+        reference = db.scalar(
+            select(ParkingCheckout.cash_reference).where(
+                ParkingCheckout.id == body.checkout_id,
+                ParkingCheckout.visit_id == body.visit_id,
+            )
+        )
+        if not reference:
+            raise HTTPException(409, "No cash reservation to reconcile.")
+    else:
+        reference = body.request_id
+
+    lock_reference(db, reference, cash=True)
+    if db.get(VisitEvent, reference):
+        # apply_command verifies the original actor and payload on replay.
+        return reference
+
+    match = _locked_exit(db, attempt, body, "resume_checkout")
+    if (
+        not match.checkout
+        or match.checkout.id != body.checkout_id
+        or match.checkout.payable_rupiah != body.amount_rupiah
+        or not match.cash_status
+        or (isinstance(body, CashConfirmation) and match.cash_reference != reference)
+        or (isinstance(body, CashReconciliation) and match.cash_reference)
+    ):
+        raise HTTPException(409, "Verify the original cash collection and full amount.")
+
+    if match.cash_status == "reserved":
+        checkout = db.get(ParkingCheckout, body.checkout_id, with_for_update=True)
+        checkout.cash_reported_at = now()
+        if checkout.cash_reported_at < checkout.confirmed_at:
+            raise HTTPException(409, "Check the clock before reporting cash.")
+        checkout.cash_report_attempt_id = attempt.id
+        # A failed settlement must not erase the report of cash in hand.
+        db.commit()
+    return reference
+
+
 def record_checkout(
-    db: Session, attempt_id: UUID, actor: User, body: CheckoutRequest
+    db: Session,
+    attempt_id: UUID,
+    actor: User,
+    body: CheckoutRequest | CashConfirmation | CashReconciliation,
 ) -> CheckoutResult:
     attempt = _verified_attempt(db, attempt_id, actor, body)
-    cash = isinstance(body, CashConfirmation)
     cancel = isinstance(body, CancelCheckoutRequest)
-    lock_reference(db, body.request_id, cash=cash)
-    previous = db.get(VisitEvent, body.request_id)
+    reconcile = isinstance(body, CashReconciliation)
+    cash = isinstance(body, CashEvidence)
+    if cash:
+        reference = _report_cash(db, attempt, body)
+        # A report commit releases the attempt, reference and visit locks.
+        attempt = _verified_attempt(db, attempt_id, actor, body)
+    else:
+        reference = body.request_id
+    lock_reference(db, reference, cash=cash)
+    previous = db.get(VisitEvent, reference)
     if not previous:
         _locked_exit(
             db, attempt, body, "resume_checkout" if body.checkout_id else "checkout"
         )
 
     common = dict(
-        request_id=body.request_id,
+        request_id=reference,
         visit_id=body.visit_id,
         expected_version=body.expected_version,
         exit_attempt_id=attempt.id,
@@ -401,6 +484,7 @@ def record_checkout(
             checkout_id=body.checkout_id,
             amount_rupiah=body.amount_rupiah if cash else 0,
             cash_received=cash,
+            reason=body.reason if reconcile else None,
         )
     else:
         command = CheckoutCommand(
@@ -448,5 +532,7 @@ def record_checkout(
         state=event.state, version=event.version, checkout=checkout, receipt=receipt
     )
     db.commit()
-    result.opening_authorized = receipt is not None and previous is None
+    result.opening_authorized = (
+        receipt is not None and previous is None and not reconcile
+    )
     return result

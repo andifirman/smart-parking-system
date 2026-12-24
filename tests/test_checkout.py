@@ -408,7 +408,7 @@ def test_cash_requires_full_server_amount_verified_actor_and_original_reference(
                 db.delete(row)
             else:
                 row.amount_rupiah = 1
-    with pytest.raises(DBAPIError, match="parking receipts"):
+    with pytest.raises(DBAPIError, match="cash reports"):
         command.downgrade(Config("alembic.ini"), "be35274cbfa5")
 
 
@@ -499,3 +499,129 @@ def test_confirm_existing_zero_checkout_preserves_original_quote(
         **saved,
         "opening_authorized": False,
     }
+
+
+REVIEW = "/api/operations/cash-review"
+
+
+@pytest.mark.parametrize("reported", [False, True])
+def test_cash_handover_after_failure_reconciles_original_reference(
+    admin_client, database, clock, monkeypatch, reported
+):
+    client = admin_client
+    _, url, body = setup_visit(client)
+    saved = client.post(url, json=body).json()
+    cash = cash_request(body, saved)
+    check = REVIEW + "?checkout_id=" + cash["checkout_id"]
+    assert client.get(REVIEW).json() == {"status": "clear"}
+    client.post(url + "/reserve", json=cash).raise_for_status()
+    assert client.get(REVIEW).json() == {"status": "reserved"}
+    original = {**cash, "cash_received": True}
+    if reported:
+        commit = Session.commit
+
+        def fail_after_report(db):
+            if db.scalar(select(ParkingSettlement.request_id)):
+                raise SQLAlchemyError("receipt unavailable")
+            commit(db)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Session, "commit", fail_after_report)
+            assert client.post(url + "/settle", json=original).status_code == 503
+        with Session(database[0]) as db:
+            checkout = db.get(ParkingCheckout, UUID(cash["checkout_id"]))
+            assert checkout.cash_reported_at == START
+            assert str(checkout.cash_report_attempt_id) == url.split("/")[3]
+            assert db.scalar(select(ParkingSettlement)) is None
+            assert db.get(VisitEvent, UUID(cash["request_id"])) is None
+    status = "reported" if reported else "reserved"
+    assert client.get(check).json() == {"status": status}
+    make_operator(database)
+    identity = sign_in(client, "operator@example.com")
+    assert client.post(url + "/settle", json=original).status_code == 404
+    lookup, read = exit_check(client)
+    other = lookup.removesuffix("exit") + "checkout"
+    current = client.post(lookup, json=read).json()
+    assert current["cash_status"] == status and not current["can_cancel"]
+    assert not current["cash_reference"] and not current["receipt"]
+    assert (
+        client.post(other + "/reserve", json=cash_request(body, saved)).status_code
+        == 409
+    )
+    assert (
+        client.post(other + "/cancel", json=cancellation(body, saved)).status_code
+        == 409
+    )
+    assert client.post(other + "/settle", json=original).status_code == 409
+
+    reconcile = other + "/reconcile"
+    proof = {**original, "reason": "Counted the full payment with the cashier"}
+    reference = proof.pop("request_id")
+    for bad in [{"cash_received": False}, {"reason": " "}, {"request_id": reference}]:
+        assert client.post(reconcile, json={**proof, **bad}).status_code == 422
+    for bad in [
+        {"amount_rupiah": 1},
+        {"checkout_id": str(uuid4())},
+        {"expected_version": 2},
+    ]:
+        assert client.post(reconcile, json={**proof, **bad}).status_code == 409
+    assert client.get(check).json() == {"status": status}
+    clock(minutes=2)
+    result = client.post(reconcile, json=proof).json()
+    assert result["state"] == "AWAITING_DEPARTURE" and not result["opening_authorized"]
+    assert result["receipt"]["request_id"] == reference
+    assert result["receipt"]["actor_id"] == identity["user"]["id"]
+    assert client.post(reconcile, json=proof).json() == result
+    assert (
+        client.post(reconcile, json={**proof, "reason": "changed"}).status_code == 409
+    )
+    assert client.get(check).json() == {"status": "settled"}
+    assert client.get(REVIEW).json() == {"status": "clear"}
+    sign_in(client)
+    assert client.post(url + "/settle", json=original).status_code == 409
+    with Session(database[0]) as db:
+        assert db.scalar(select(func.count()).select_from(ParkingSettlement)) == 1
+        assert db.get(VisitEvent, UUID(reference)).reason == proof["reason"]
+        checkout = db.get(ParkingCheckout, UUID(cash["checkout_id"]))
+        assert checkout.cash_reported_at == (
+            START if reported else START + timedelta(minutes=2)
+        )
+        assert str(checkout.cash_attempt_id) == url.split("/")[3]
+
+
+def test_lost_commit_response_is_resolved_without_new_collection(
+    admin_client, clock, database, monkeypatch
+):
+    client = admin_client
+    _, url, body = setup_visit(client)
+    saved = client.post(url, json=body).json()
+    cash = cash_request(body, saved)
+    client.post(url + "/reserve", json=cash).raise_for_status()
+    confirm = {**cash, "cash_received": True}
+    commit = Session.commit
+
+    def lose_response(db):
+        paid = db.scalar(select(ParkingSettlement.request_id))
+        commit(db)
+        if paid:
+            raise SQLAlchemyError("response lost after commit")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Session, "commit", lose_response)
+        assert client.post(url + "/settle", json=confirm).status_code == 503
+    assert client.get(REVIEW + "?checkout_id=" + cash["checkout_id"]).json() == {
+        "status": "settled"
+    }
+    retry = client.post(url + "/settle", json=confirm).json()
+    assert not retry["opening_authorized"]
+    lookup, read = exit_check(client)
+    matched = client.post(lookup, json=read).json()
+    assert matched["receipt"] == retry["receipt"] and not matched["can_cancel"]
+    assert matched["receipt"]["request_id"] == cash["request_id"]
+    assert not matched["cash_reference"] and not matched["cash_status"]
+    with Session(database[0]) as db:
+        assert db.scalar(select(func.count()).select_from(ParkingSettlement)) == 1
+
+
+def test_cash_review_requires_staff_session(anonymous):
+    assert anonymous.get(REVIEW).status_code == 401

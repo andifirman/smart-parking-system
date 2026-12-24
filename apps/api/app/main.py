@@ -35,7 +35,9 @@ from apps.api.app.schemas.operations import (
     CancelCheckoutRequest,
     CaptureResult,
     CashConfirmation,
+    CashReconciliation,
     CashRequest,
+    CashReview,
     CheckoutRequest,
     CheckoutResult,
     Direction,
@@ -47,6 +49,7 @@ from apps.api.app.schemas.operations import (
 )
 from apps.api.app.services.operations import (
     authorize_entry,
+    cash_review,
     match_exit,
     record_capture,
     record_checkout,
@@ -280,6 +283,14 @@ def cancel_checkout(
     return record_checkout(db, attempt_id, identity.user, body)
 
 
+@app.get("/api/operations/cash-review", dependencies=[Depends(current_identity)])
+def check_cash_review(
+    checkout_id: UUID | None = None,
+    db: Session = Depends(get_db),
+) -> CashReview:
+    return cash_review(db, checkout_id)
+
+
 @app.post("/api/operations/{attempt_id}/checkout/reserve")
 def start_collection(
     attempt_id: UUID,
@@ -294,6 +305,16 @@ def start_collection(
 def confirm_cash(
     attempt_id: UUID,
     body: CashConfirmation,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> CheckoutResult:
+    return record_checkout(db, attempt_id, identity.user, body)
+
+
+@app.post("/api/operations/{attempt_id}/checkout/reconcile")
+def reconcile_cash(
+    attempt_id: UUID,
+    body: CashReconciliation,
     identity: Identity = Depends(current_identity),
     db: Session = Depends(get_db),
 ) -> CheckoutResult:
