@@ -174,10 +174,30 @@ class CheckoutResult(BaseModel):
     opening_authorized: bool = False
 
 
+class DepartureSimulation(CheckoutTarget):
+    request_id: UUID
+    settlement_id: UUID
+    outcome: Literal["opened", "fault", "timeout", "passed"]
+    verified_position: Literal["same_vehicle_waiting", "departed"] | None = None
+
+    @model_validator(mode="after")
+    def require_position(self):
+        required = {"opened": "same_vehicle_waiting", "passed": "departed"}
+        if self.verified_position != required.get(self.outcome):
+            raise ValueError("Verify the vehicle and its position before continuing.")
+        return self
+
+
 class ExitEvent(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     request_id: UUID
-    command: Literal["confirm_checkout", "settle_checkout"]
+    command: Literal[
+        "confirm_checkout",
+        "settle_checkout",
+        "exit_opened",
+        "exit_fault",
+        "exit_timeout",
+    ]
     occurred_at: datetime
 
 
@@ -186,6 +206,7 @@ class ExitResult(BaseModel):
         "checkout",
         "resume_checkout",
         "verify_settlement",
+        "completed",
         "recover_entry",
         "unmatched",
         "ambiguous",
@@ -196,6 +217,7 @@ class ExitResult(BaseModel):
     customer_name: str | None = None
     entry_attempt: AttemptPublic | None = None
     event: ExitEvent | None = None
+    simulation_enabled: bool = False
     checkout: CheckoutPublic | None = None
     can_cancel: bool = False
     cash_status: Literal["reserved", "reported"] | None = None

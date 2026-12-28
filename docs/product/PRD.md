@@ -16,13 +16,13 @@ Developers and operators can continue using Inspection for diagnostics.
 **Current boundary.** Parking operations saves Entry and Exit identification
 attempts, authorizes pending entries and matches exit plates to open visits.
 Staff can freeze checkout totals and cancel verified unpaid checkouts.
-Development supports simulated entry outcomes.
+Development supports simulated entry, exit barrier outcomes and verified departure.
 Inspection and uploads remain diagnostic.
 `ACCEPT` means the text passes syntax and confidence checks. Neither recognition
 nor registration grants access. Parking settlement records full cash or an
 automatic zero balance separately from membership payments. Staff can reconcile
-cash already received after a reload or handover. Departure confirmation,
-physical passage sensing and barrier control are pending.
+cash already received after a reload or handover. Physical passage sensing
+and barrier control are pending.
 
 **Target.** Automate routine entry and exit for members and regular visitors.
 The software MVP keeps an operator for capture, simulated passage, cash and
@@ -219,6 +219,7 @@ Physical pilot and production criteria are separate
 | Camera | Shared webcam preview and plate review, diagnostic Inspection and uploads, explicit Entry/Exit modes, stale-request cancellation, track cleanup and permission/error feedback |
 | Parking operations | Protected per-vehicle review, two same-vehicle retries, verified manual fallback, original reads and final source retained, denial or hold for unverifiable plates. Entry checks reserve one pending visit and suppress repeat opening permissions. Development supports simulated entry, reversal and timeout with durable evidence. Exit review checks identity, entry evidence and current visit state before directing staff to checkout, settlement verification or recovery. |
 | Parking settlement | Exclusive cash collection, durable cash reports, audited handover with the original payment reference, automatic Rp0 settlement and immutable parking receipts. Only the initial settlement can authorize exit. |
+| Simulated departure | In development, a barrier fault or timeout keeps the settled visit open for review. Retry requires verification of the same vehicle and receipt. Verified passage completes the visit once and preserves billable and actual durations separately. |
 | Vehicle trigger | Arduino Nano + HC-SR04 firmware, USB serial reader, armed-browser capture |
 | Model lifecycle | Lazy, serialized model initialization and serialized inference off the API event loop |
 | Workspace | npm workspaces/Turborepo application tasks and uv-managed Python 3.12 dependencies |

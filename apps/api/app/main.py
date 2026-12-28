@@ -40,6 +40,7 @@ from apps.api.app.schemas.operations import (
     CashReview,
     CheckoutRequest,
     CheckoutResult,
+    DepartureSimulation,
     Direction,
     EntryRequest,
     EntryResult,
@@ -55,6 +56,7 @@ from apps.api.app.services.operations import (
     record_checkout,
     reserve_cash,
     review_plate,
+    simulate_departure,
 )
 from apps.api.app.services.sensor_service import SensorService
 from apps.api.app.schemas.responses import AnprResult, HealthDegraded, HealthReady, SensorStatus
@@ -261,6 +263,16 @@ def check_exit(
     db: Session = Depends(get_db),
 ) -> ExitResult:
     return match_exit(db, attempt_id, identity.user, body)
+
+
+@app.post("/api/operations/{attempt_id}/simulate-departure")
+def record_departure(
+    attempt_id: UUID,
+    body: DepartureSimulation,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> ExitResult:
+    return simulate_departure(db, attempt_id, identity.user, body)
 
 
 @app.post("/api/operations/{attempt_id}/checkout")

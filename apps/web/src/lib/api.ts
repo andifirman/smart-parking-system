@@ -12,6 +12,8 @@ export type CheckoutAction =
   | components["schemas"]["CashConfirmation"]
   | components["schemas"]["CashReconciliation"];
 export type CheckoutResult = components["schemas"]["CheckoutResult"];
+export type DepartureSimulation = components["schemas"]["DepartureSimulation"];
+export type ExitAction = CheckoutAction | DepartureSimulation;
 export type ExitRequest = components["schemas"]["ExitRequest"];
 export type ExitResult = components["schemas"]["ExitResult"];
 export type EntrySimulation = components["schemas"]["EntrySimulation"];

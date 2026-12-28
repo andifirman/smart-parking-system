@@ -119,6 +119,13 @@ class SettlementCommand(VisitCommand):
     cash_received: Annotated[bool, Field(strict=True)]
 
 
+class DepartureCommand(VisitCommand):
+    command: Literal["exit_opened", "exit_fault", "exit_timeout", "confirm_departure"]
+    exit_attempt_id: UUID
+    settlement_id: UUID
+    plate: Plate
+
+
 class VisitPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -130,5 +137,6 @@ class VisitPublic(BaseModel):
     version: int
     entered_at: datetime | None
     departed_at: datetime | None
+    actual_microseconds: int | None
     entry_snapshot: EntrySnapshot | None
     entry_review: EntrySimulation | None = None

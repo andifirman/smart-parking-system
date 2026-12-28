@@ -12,8 +12,9 @@ validity dates, suspension and payment history. Parking operations validates
 entry and matches exit plates to open visits. Development supports simulated
 passage, cancellation and timeout.
 Staff can confirm checkout, cancel a verified unpaid bill and record parking
-receipts for full cash or a zero balance. Departure confirmation, RTSP and
-physical barrier control remain future work.
+receipts for full cash or a zero balance. In development, operators can
+simulate the exit barrier and confirm departure. RTSP and physical barrier
+control remain future work.
 
 The [product requirements](docs/product/PRD.md) distinguish today's features
 from the software MVP and its acceptance criteria. The proposed
@@ -466,6 +467,22 @@ Migration `be35274cbfa5` protects checkout history.
 Migration `54d8256bf423` preserves prior receipts and blocks downgrades that
 would discard cash reports. Run `uv run alembic upgrade head` before using
 the updated API.
+
+### Simulate departure in development
+
+1. In **Exit**, check the settled receipt, vehicle and lane. Confirm that the
+   same vehicle is waiting and the lane is safe, then select **Simulate opening**.
+2. Use **Simulate barrier fault** or **Simulate timeout** to test recovery.
+   The visit stays open and the bill stays frozen. Recheck the vehicle and
+   lane before **Retry opening**. If the vehicle returned to parking or its
+   position is uncertain, hold the exit for review.
+3. Once you verify that the vehicle crossed the exit, choose **Confirm
+   departure**. If the response is lost, **Retry departure event** reuses the
+   original reference. Only confirmed departure releases the plate for re-entry.
+
+**Billable time** ends at checkout. **Actual time** ends at departure.
+Migration `98af3126ad07` stores actual duration and links exit events to plate
+reads. It blocks downgrades that would discard this evidence.
 
 ## Inspection camera and Arduino trigger
 

@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import type {
   CheckoutRequest,
-  CheckoutAction,
+  DepartureSimulation,
+  ExitAction,
   ExitResult,
   PlateAttempt,
 } from "@/lib/api";
@@ -30,6 +31,10 @@ const steps = {
     "Settlement recorded",
     "Do not charge again. Verify the settlement, vehicle and lane. If the vehicle returned to parking, hold departure for admin review.",
   ],
+  completed: [
+    "Visit completed",
+    "Departure confirmed. The receipt and checkout total are unchanged.",
+  ],
   recover_entry: [
     "Entry still pending",
     "Verify passage and recover the actual entry time and terms before checkout.",
@@ -48,7 +53,7 @@ const steps = {
   ],
 } satisfies Record<ExitResult["action"], [string, string]>;
 
-function billableDuration(microseconds: number) {
+function formatDuration(microseconds: number) {
   const hours = Math.floor(microseconds / 3_600_000_000);
   const minutes = Math.floor(microseconds / 60_000_000) % 60;
   const seconds = (microseconds % 60_000_000) / 1_000_000;
@@ -70,19 +75,42 @@ export function ExitReview({
     receipt,
     authorized,
   } = match;
-  const [title, instruction] = steps[action];
+  const opened = event?.command === "exit_opened";
+  const review =
+    event?.command === "exit_fault" || event?.command === "exit_timeout";
   const checkout = action === "checkout" || action === "resume_checkout";
+  let [title, instruction] = steps[action];
+  let badge = "Exit on hold";
+  if (review) {
+    badge = "Review required";
+    title =
+      event.command === "exit_fault" ? "Barrier fault" : "Departure timed out";
+    instruction =
+      "Check the vehicle’s position in the lane. The visit remains open. Do not collect again.";
+  } else if (opened) {
+    badge = "Awaiting passage";
+    title = "Simulated barrier open";
+    instruction = "Wait for verified passage. The visit remains open.";
+  } else if (action === "completed") {
+    badge = "Departed";
+  } else if (authorized) {
+    badge = "Exit authorized";
+  } else if (checkout) {
+    badge = "Visit matched";
+  }
   const terms = visit?.entry_snapshot;
   const bill = match.checkout;
   const reads = entry?.reads.flat() ?? [];
   return (
     <>
-      <Badge variant={checkout || authorized ? "accept" : "review"}>
-        {authorized
-          ? "Exit authorized"
-          : checkout
-            ? "Visit matched"
-            : "Exit on hold"}
+      <Badge
+        variant={
+          checkout || authorized || opened || action === "completed"
+            ? "accept"
+            : "review"
+        }
+      >
+        {badge}
       </Badge>
       <strong className="plate-number">{attempt.plate}</strong>
       <span>
@@ -92,6 +120,9 @@ export function ExitReview({
       <div className="w-full border-y py-3">
         <h3 className="font-semibold">{title}</h3>
         <p className="mt-1">{instruction}</p>
+        {visit?.departed_at && (
+          <p>{formatJakartaTime(visit.departed_at)} WIB</p>
+        )}
       </div>
       {visit && (
         <>
@@ -138,11 +169,13 @@ export function ExitReview({
                 {receipt.actor_name} · {formatJakartaTime(receipt.settled_at)}{" "}
                 WIB
               </p>
-              <p>
-                {authorized
-                  ? "Awaiting departure. No physical barrier will move."
-                  : "No new opening authorized."}
-              </p>
+              {action === "verify_settlement" && !opened && !review && (
+                <p>
+                  {authorized
+                    ? "Awaiting departure. No physical barrier will move."
+                    : "No new opening authorized."}
+                </p>
+              )}
             </section>
           )}
           {event && !bill && !receipt && (
@@ -171,7 +204,13 @@ export function ExitReview({
               <p>{formatJakartaTime(bill.confirmed_at)} WIB</p>
               <dl className="mt-2 grid grid-cols-[1fr_auto] gap-1 tabular-nums [&_dd]:text-right">
                 <dt>Billable time</dt>
-                <dd>{billableDuration(bill.billable_microseconds)}</dd>
+                <dd>{formatDuration(bill.billable_microseconds)}</dd>
+                {visit.actual_microseconds != null && (
+                  <>
+                    <dt>Actual time</dt>
+                    <dd>{formatDuration(visit.actual_microseconds)}</dd>
+                  </>
+                )}
                 <dt>Regular charge</dt>
                 <dd>{formatRupiah(bill.regular_rupiah)}</dd>
                 <dt>Discount</dt>
@@ -205,14 +244,96 @@ export function ExitReview({
   );
 }
 
-export function CheckoutActions({
+function DepartureActions({
+  target,
+  command,
+  submit,
+}: {
+  target: Omit<
+    DepartureSimulation,
+    "outcome" | "verified_position" | "request_id"
+  >;
+  command: NonNullable<ExitResult["event"]>["command"];
+  submit: (body: DepartureSimulation) => void;
+}) {
+  const [position, setPosition] =
+    useState<DepartureSimulation["verified_position"]>();
+  const opened = command === "exit_opened";
+  const review = command === "exit_fault" || command === "exit_timeout";
+
+  function simulate(outcome: DepartureSimulation["outcome"]) {
+    submit({
+      ...target,
+      request_id: crypto.randomUUID(),
+      outcome,
+      verified_position:
+        outcome === "passed" || outcome === "opened" ? position : undefined,
+    });
+  }
+
+  return (
+    <fieldset className="grid w-full gap-3">
+      <legend className="mb-2 font-semibold">Simulate departure</legend>
+      {!opened && (
+        <Label className="items-start leading-snug">
+          <input
+            type="radio"
+            name="position"
+            checked={position === "same_vehicle_waiting"}
+            onChange={() => setPosition("same_vehicle_waiting")}
+          />
+          I verified the same vehicle is waiting and the lane is safe.
+        </Label>
+      )}
+      {(opened || review) && (
+        <Label className="items-start leading-snug">
+          <input
+            type="radio"
+            name="position"
+            checked={position === "departed"}
+            onChange={() => setPosition("departed")}
+          />
+          I verified this vehicle crossed the exit.
+        </Label>
+      )}
+      {!opened && (
+        <Button
+          disabled={position !== "same_vehicle_waiting"}
+          onClick={() => simulate("opened")}
+        >
+          {review ? "Retry opening" : "Simulate opening"}
+        </Button>
+      )}
+      {(opened || review) && (
+        <Button
+          disabled={position !== "departed"}
+          onClick={() => simulate("passed")}
+        >
+          Confirm departure
+        </Button>
+      )}
+      {!review && (
+        <>
+          <Button variant="outline" onClick={() => simulate("fault")}>
+            Simulate barrier fault
+          </Button>
+          <Button variant="outline" onClick={() => simulate("timeout")}>
+            Simulate timeout
+          </Button>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+export function ExitActions({
   match,
   plate,
   submit,
 }: {
   match: ExitResult;
   plate: string;
-  submit: (body: CheckoutAction) => void;
+  submit: (body: ExitAction) => void;
 }) {
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
@@ -233,6 +354,21 @@ export function CheckoutActions({
     request_id: crypto.randomUUID(),
   });
 
+  if (
+    match.action === "verify_settlement" &&
+    match.simulation_enabled &&
+    match.receipt &&
+    match.event
+  ) {
+    return (
+      <DepartureActions
+        key={match.event.request_id}
+        target={{ ...target, settlement_id: match.receipt.request_id }}
+        command={match.event.command}
+        submit={submit}
+      />
+    );
+  }
   if (match.action === "checkout") {
     return (
       <Button onClick={() => submit(requestBody())}>Confirm checkout</Button>

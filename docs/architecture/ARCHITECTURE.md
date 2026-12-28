@@ -14,9 +14,9 @@ entry outcomes in Parking operations. Inspection stays local to the
 diagnostic workflow. The [visit service](../../apps/api/app/services/visit_service.py)
 implements the transition graph, persistence, concurrency and replay checks.
 Operational handlers must verify the business preconditions below and commit
-their effects in the same transaction. Parking checkout now reserves cash collection and commits the receipt with
-the settlement event. Departure confirmation and physical passage sensing
-remain planned.
+their effects in the same transaction. Parking checkout reserves cash collection
+and commits the receipt with the settlement event. Development supports
+simulated departure. Physical passage sensing remains planned.
 
 ## System boundary
 
@@ -238,6 +238,15 @@ Retries return the original result. The client reads the current exit match
 again so a historical response cannot replace a newer bill. Legacy pending
 checkouts without a frozen bill require review.
 
+In development, `POST /api/operations/{attempt_id}/simulate-departure` checks
+the exit read, locked visit and registration, frozen checkout and original
+receipt. Opening, fault and timeout each advance the visit version while
+preserving `AWAITING_DEPARTURE`. Staff must verify that the same vehicle is
+waiting before retrying or confirm observed passage to complete the visit.
+Replaying a request returns the original visit's current state, even after
+re-entry. PostgreSQL stores actual elapsed time from entry to departure
+separately from the checkout's frozen billable duration.
+
 For the current checkout, calculate the regular amount from the immutable
 snapshot and elapsed time. Use `calculate_parking_charge` and apply
 `apply_membership_benefit` once if eligible. Preserve the original checkout
@@ -410,7 +419,7 @@ describe observable outcomes. These stages order dependencies, not completed wor
 | 1. Visit foundation | Implemented in the API and PostgreSQL | [Visit tests](../../tests/test_visits.py) cover the transition matrix, replay, concurrent writes, migration compatibility and rollback. |
 | 2. Entry | Identification, authorization and simulated passage are implemented. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
 | 3. Checkout | Exit matching, frozen bills and verified unpaid cancellation are implemented. | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
-| 4. Settlement and departure | Parking receipts and cash reconciliation are implemented. Departure confirmation remains pending. | Race cash submission with cancellation, lose responses, replay Rp0 and independently confirm departure. |
+| 4. Settlement and departure | Parking receipts, cash reconciliation and simulated departure are implemented. | Race cash submission with cancellation, lose responses, replay Rp0 and confirm passage after a barrier fault or timeout. |
 | 5. Recovery | Unresolved cases and operator intervention | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |
 | 6. Evidence | Private retention and cleanup | Race expiry with holds, deny unauthorized reads and recover from file failures. |
 | 7. Software MVP | End-to-end verification | Pass AC-01–20 and RC-01–15 with simulated hardware. Check session cleanup and accessibility. Keep baseline regression checks green. |

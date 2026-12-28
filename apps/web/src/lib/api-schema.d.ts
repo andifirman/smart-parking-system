@@ -528,6 +528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/{attempt_id}/simulate-departure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Departure */
+        post: operations["record_departure_api_operations__attempt_id__simulate_departure_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pricing": {
         parameters: {
             query?: never;
@@ -1096,6 +1113,45 @@ export interface components {
              */
             rate_id: string;
         };
+        /** DepartureSimulation */
+        DepartureSimulation: {
+            /**
+             * Direction
+             * @constant
+             */
+            direction: "exit";
+            /** Expected Version */
+            expected_version: number;
+            /**
+             * Lane
+             * @constant
+             */
+            lane: "exit-1";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "opened" | "fault" | "timeout" | "passed";
+            /** Plate */
+            plate: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Settlement Id
+             * Format: uuid
+             */
+            settlement_id: string;
+            /** Verified Position */
+            verified_position?: ("same_vehicle_waiting" | "departed") | null;
+            /**
+             * Visit Id
+             * Format: uuid
+             */
+            visit_id: string;
+        };
         /** Detection */
         Detection: {
             /** Bounding Box */
@@ -1293,7 +1349,7 @@ export interface components {
              * Command
              * @enum {string}
              */
-            command: "confirm_checkout" | "settle_checkout";
+            command: "confirm_checkout" | "settle_checkout" | "exit_opened" | "exit_fault" | "exit_timeout";
             /**
              * Occurred At
              * Format: date-time
@@ -1326,7 +1382,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "checkout" | "resume_checkout" | "verify_settlement" | "recover_entry" | "unmatched" | "ambiguous" | "review_history";
+            action: "checkout" | "resume_checkout" | "verify_settlement" | "completed" | "recover_entry" | "unmatched" | "ambiguous" | "review_history";
             /**
              * Can Cancel
              * @default false
@@ -1344,6 +1400,11 @@ export interface components {
             receipt?: components["schemas"]["ParkingReceipt"] | null;
             /** Registered Plate */
             registered_plate?: string | null;
+            /**
+             * Simulation Enabled
+             * @default false
+             */
+            simulation_enabled: boolean;
             visit?: components["schemas"]["VisitPublic"] | null;
         };
         /** HTTPValidationError */
@@ -2272,6 +2333,8 @@ export interface components {
         };
         /** VisitPublic */
         VisitPublic: {
+            /** Actual Microseconds */
+            actual_microseconds: number | null;
             /**
              * Attempt Id
              * Format: uuid
@@ -3359,6 +3422,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttemptPublic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_departure_api_operations__attempt_id__simulate_departure_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartureSimulation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExitResult"];
                 };
             };
             /** @description Validation Error */

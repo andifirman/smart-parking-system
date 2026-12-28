@@ -27,6 +27,7 @@ from apps.api.app.schemas.vehicle import VehicleInput
 from apps.api.app.schemas.visit import (
     AuthorizeEntry,
     CheckoutCommand,
+    DepartureCommand,
     EntrySnapshot,
     SettlementCommand,
     VisitCommand,
@@ -46,6 +47,9 @@ TRANSITIONS = {
     "confirm_checkout": (VisitState.ACTIVE, VisitState.CHECKOUT_PENDING),
     "cancel_checkout": (VisitState.CHECKOUT_PENDING, VisitState.ACTIVE),
     "settle_checkout": (VisitState.CHECKOUT_PENDING, VisitState.AWAITING_DEPARTURE),
+    "exit_opened": (VisitState.AWAITING_DEPARTURE, VisitState.AWAITING_DEPARTURE),
+    "exit_fault": (VisitState.AWAITING_DEPARTURE, VisitState.AWAITING_DEPARTURE),
+    "exit_timeout": (VisitState.AWAITING_DEPARTURE, VisitState.AWAITING_DEPARTURE),
     "confirm_departure": (VisitState.AWAITING_DEPARTURE, VisitState.COMPLETED),
 }
 
@@ -89,6 +93,35 @@ def _freeze_checkout(visit: ParkingVisit, body: VisitCommand) -> ParkingCheckout
         discount_rupiah=regular - payable,
         payable_rupiah=payable,
     )
+
+
+def settled_bill(db: Session, visit: ParkingVisit, last: VisitEvent | None = None):
+    # Barrier events advance the visit version without replacing the settlement.
+    paid = db.execute(
+        select(ParkingSettlement, ParkingCheckout)
+        .join(ParkingCheckout, ParkingCheckout.id == ParkingSettlement.checkout_id)
+        .join(VisitEvent, VisitEvent.request_id == ParkingSettlement.request_id)
+        .where(
+            ParkingSettlement.visit_id == visit.id,
+            ParkingSettlement.plate == visit.plate,
+            ParkingCheckout.visit_id == visit.id,
+            ParkingCheckout.status == "settled",
+            ParkingCheckout.payable_rupiah == ParkingSettlement.amount_rupiah,
+            VisitEvent.visit_id == visit.id,
+            VisitEvent.command == "settle_checkout",
+            VisitEvent.previous_state == VisitState.CHECKOUT_PENDING,
+            VisitEvent.state == VisitState.AWAITING_DEPARTURE,
+            VisitEvent.version <= visit.version,
+        )
+    ).one_or_none()
+    if (
+        paid
+        and last
+        and last.command == "settle_checkout"
+        and last.request_id != paid[0].request_id
+    ):
+        return None
+    return paid
 
 
 def lock_reference(db: Session, request_id: UUID, *, cash: bool = False):
@@ -241,8 +274,29 @@ def apply_command(
                     raise HTTPException(
                         409, "Verify the current cash collection before continuing."
                     )
-        elif body.command == "confirm_departure":
-            visit.departed_at = body.occurred_at
+        elif before == VisitState.AWAITING_DEPARTURE:
+            paid = settled_bill(db, visit, last)
+            if not paid:
+                raise HTTPException(409, "Verify the parking receipt before departure.")
+            if isinstance(body, DepartureCommand):
+                if (
+                    body.settlement_id != paid[0].request_id
+                    or body.plate != visit.plate
+                ):
+                    raise HTTPException(409, "Verify the vehicle and parking receipt.")
+                allowed = {
+                    "settle_checkout": ("exit_opened", "exit_fault", "exit_timeout"),
+                    "exit_opened": ("confirm_departure", "exit_fault", "exit_timeout"),
+                    "exit_fault": ("exit_opened", "confirm_departure"),
+                    "exit_timeout": ("exit_opened", "confirm_departure"),
+                }
+                if body.command not in allowed.get(last.command, ()):
+                    raise HTTPException(
+                        409,
+                        "Check the barrier and verify the current vehicle position.",
+                    )
+            if body.command == "confirm_departure":
+                visit.departed_at = body.occurred_at
         visit.version += 1
 
     visit.state = after
@@ -261,6 +315,9 @@ def apply_command(
     event = VisitEvent(
         request_id=body.request_id,
         request_hash=fingerprint,
+        exit_attempt_id=body.exit_attempt_id
+        if isinstance(body, DepartureCommand)
+        else None,
         visit_id=visit.id,
         version=visit.version,
         command=body.command,

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle, ScanLine } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { CameraPanel, SensorStrip } from "@/components/camera-panel";
-import { CheckoutActions, ExitReview } from "@/components/exit-review";
+import { ExitActions, ExitReview } from "@/components/exit-review";
 import { EntryPassage } from "@/components/entry-passage";
 import { CapturePlateReview } from "@/components/capture-plate-review";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -33,6 +33,7 @@ import {
   type CheckoutResult,
   type EntryRequest,
   type EntryResult,
+  type ExitAction,
   type ExitRequest,
   type ExitResult,
   type PlateAttempt,
@@ -59,7 +60,7 @@ export function OperationsPage() {
   const [id, setId] = useState(() => crypto.randomUUID());
   const [attempt, setAttempt] = useState<PlateAttempt>();
   const [exit, setExit] = useState<ExitResult & { authorized?: boolean }>();
-  const [checkoutRetry, setCheckoutRetry] = useState<CheckoutAction>();
+  const [exitRetry, setExitRetry] = useState<ExitAction>();
   const [entry, setEntry] = useState<EntryResult>();
   const [entryRequestId, setEntryRequestId] = useState(() =>
     crypto.randomUUID(),
@@ -68,7 +69,7 @@ export function OperationsPage() {
   const [editing, setEditing] = useState(false);
   const [arrival, setArrival] = useState(false);
   const [pending, setPending] = useState<
-    "capture" | "review" | "checkout" | CaptureDirection | null
+    "capture" | "review" | "checkout" | "departure" | CaptureDirection | null
   >(null);
   const [error, setError] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -98,7 +99,10 @@ export function OperationsPage() {
   const resolved =
     attempt && ["VERIFIED", "DENIED", "HELD"].includes(attempt.status);
   const ready = attempt?.status === "READY" && !editing;
-  const canCheck = !entry && (ready || attempt?.status === "VERIFIED");
+  const canCheck =
+    !entry &&
+    exit?.action !== "completed" &&
+    (ready || attempt?.status === "VERIFIED");
   const retry = attempt?.status === "RETRY" && !editing && !arrival && !error;
   const reads = attempt?.reads ?? [];
   const choices = [
@@ -123,7 +127,7 @@ export function OperationsPage() {
     setAttempt(undefined);
     setEntry(undefined);
     setExit(undefined);
-    setCheckoutRetry(undefined);
+    setExitRetry(undefined);
     setEntryRequestId(crypto.randomUUID());
     setResult(undefined);
     setError("");
@@ -131,25 +135,25 @@ export function OperationsPage() {
     setEditing(false);
   }
 
-  async function submit(
-    action?: PlateReview | CaptureDirection | CheckoutAction,
-  ) {
+  async function submit(action?: PlateReview | CaptureDirection | ExitAction) {
     if (active.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
-    const checkout =
+    const exitAction =
       typeof action === "object" && "visit_id" in action ? action : undefined;
     setPending(
-      checkout
-        ? "checkout"
+      exitAction
+        ? "outcome" in exitAction
+          ? "departure"
+          : "checkout"
         : typeof action === "string"
           ? action
           : action
             ? "review"
             : "capture",
     );
-    setCheckoutRetry(undefined);
+    setExitRetry(undefined);
     setExit(undefined);
     setError("");
     const url = `/api/operations/${id}`;
@@ -160,6 +164,15 @@ export function OperationsPage() {
       body: JSON.stringify(body),
     });
     try {
+      if (exitAction && "outcome" in exitAction) {
+        const saved = await request<ExitResult>(
+          `${url}/simulate-departure`,
+          json(exitAction),
+        );
+        if (!signal.aborted) setExit(saved);
+        return;
+      }
+      const checkout = exitAction;
       let authorizedReceipt: string | undefined;
       if (checkout) {
         if ("cash_received" in checkout) {
@@ -218,6 +231,7 @@ export function OperationsPage() {
             authorized:
               !!authorizedReceipt &&
               matched.action === "verify_settlement" &&
+              (!matched.event || matched.event.command === "settle_checkout") &&
               matched.receipt?.request_id === authorizedReceipt,
           });
         }
@@ -250,10 +264,10 @@ export function OperationsPage() {
     } catch (cause) {
       if (
         !signal.aborted &&
-        checkout &&
+        exitAction &&
         (!(cause instanceof ApiError) || cause.status >= 500)
       )
-        setCheckoutRetry(checkout);
+        setExitRetry(exitAction);
       if (!signal.aborted)
         setError(
           cause instanceof Error
@@ -385,7 +399,7 @@ export function OperationsPage() {
               <h2 id="review-title">{label} review</h2>
               {locked && <span>#{id.slice(0, 8)}</span>}
             </div>
-            {(!locked || (error && unconfirmed && !checkoutRetry)) &&
+            {(!locked || (error && unconfirmed && !exitRetry)) &&
               (unconfirmed ||
                 review.isError ||
                 review.data?.status === "reserved") && (
@@ -416,9 +430,11 @@ export function OperationsPage() {
                       ? "Checking entry…"
                       : pending === "exit"
                         ? "Finding open visit…"
-                        : pending === "checkout"
-                          ? "Checking checkout…"
-                          : "Saving review…"}
+                        : pending === "departure"
+                          ? "Recording departure event…"
+                          : pending === "checkout"
+                            ? "Checking checkout…"
+                            : "Saving review…"}
                 </span>
               ) : entry ? (
                 <EntryPassage entry={entry} onNext={reset} />
@@ -470,7 +486,7 @@ export function OperationsPage() {
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
-            {checkoutRetry && "cash_received" in checkoutRetry && (
+            {exitRetry && "cash_received" in exitRetry && (
               <Alert className="action-alert">
                 <AlertDescription>
                   Payment status unknown. Cash was reported as received. Do not
@@ -518,18 +534,20 @@ export function OperationsPage() {
               ) : (
                 exit &&
                 attempt?.plate && (
-                  <CheckoutActions
+                  <ExitActions
                     match={exit}
                     plate={attempt.plate}
                     submit={(body) => void submit(body)}
                   />
                 )
               )}
-              {checkoutRetry && (
-                <Button onClick={() => void submit(checkoutRetry)}>
-                  {"cash_received" in checkoutRetry
-                    ? "Retry cash confirmation"
-                    : "Retry checkout request"}
+              {exitRetry && (
+                <Button onClick={() => void submit(exitRetry)}>
+                  {"outcome" in exitRetry
+                    ? "Retry departure event"
+                    : "cash_received" in exitRetry
+                      ? "Retry cash confirmation"
+                      : "Retry checkout request"}
                 </Button>
               )}
               {canCheck && (
@@ -550,7 +568,7 @@ export function OperationsPage() {
               {ready &&
                 !entry &&
                 !pending &&
-                !checkoutRetry &&
+                !exitRetry &&
                 !exit?.checkout &&
                 !exit?.receipt && (
                   <Button
@@ -579,7 +597,7 @@ export function OperationsPage() {
                 !pending &&
                 !entry &&
                 !exit?.cash_reference &&
-                !checkoutRetry && (
+                !exitRetry && (
                   <Button
                     variant={
                       !canCheck && (resolved || ready) ? "default" : "outline"
@@ -591,7 +609,7 @@ export function OperationsPage() {
                 )}
             </div>
             <p className="recognition-note">
-              {entry?.simulation_enabled
+              {entry?.simulation_enabled || exit?.simulation_enabled
                 ? "Simulation only. No physical barrier will move."
                 : direction === "exit"
                   ? "A visit match does not authorize exit or collect payment."

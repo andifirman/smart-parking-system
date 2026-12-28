@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Computed,
     DateTime,
     Enum,
     ForeignKey,
@@ -54,6 +55,13 @@ class ParkingVisit(Base):
     version: Mapped[int]
     entered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     departed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    actual_microseconds: Mapped[int | None] = mapped_column(
+        BigInteger,
+        Computed(
+            "(EXTRACT(EPOCH FROM (departed_at - entered_at)) * 1000000)::bigint",
+            persisted=True,
+        ),
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -100,6 +108,9 @@ class VisitEvent(Base):
 
     request_id: Mapped[UUID] = mapped_column(primary_key=True)
     request_hash: Mapped[str] = mapped_column(String(64))
+    exit_attempt_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plate_attempts.id"), index=True
+    )
     visit_id: Mapped[UUID] = mapped_column(ForeignKey("parking_visits.id"))
     version: Mapped[int]
     command: Mapped[str] = mapped_column(String(32))

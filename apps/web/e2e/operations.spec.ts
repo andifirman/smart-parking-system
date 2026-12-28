@@ -1005,3 +1005,132 @@ for (const scenario of ["free", "retry", "reload", "handover"]) {
     ).toBe(true);
   });
 }
+
+test("a paid exit needs a fresh position check after fault and timeout and completes once", async ({
+  page,
+}) => {
+  const plate = "B1497LK";
+  const receipt = {
+    request_id: "settlement",
+    method: "CASH",
+    amount_rupiah: 10000,
+    actor_name: "Ayu",
+    settled_at: "2025-01-01T03:01:00Z",
+  };
+  const checkout = {
+    id: "checkout",
+    confirmed_at: "2025-01-01T02:59:00Z",
+    billable_microseconds: 7140000000,
+    regular_rupiah: 10000,
+    discount_rupiah: 0,
+    payable_rupiah: 10000,
+  };
+  let version = 4;
+  let command = "settle_checkout";
+  let lost: unknown;
+  function state() {
+    const completed = command === "confirm_departure";
+    return {
+      action: completed ? "completed" : "verify_settlement",
+      simulation_enabled: !completed,
+      event: completed ? null : { command, request_id: String(version) },
+      visit: {
+        id: "visit",
+        version,
+        plate,
+        lane: "entry-1",
+        state: completed ? "COMPLETED" : "AWAITING_DEPARTURE",
+        entered_at: "2025-01-01T01:00:00Z",
+        actual_microseconds: completed ? 7380000000 : null,
+        departed_at: completed ? "2025-01-01T03:03:00Z" : null,
+      },
+      checkout,
+      receipt,
+    };
+  }
+  await page.route("**/api/operations/*/review", (route) =>
+    route.fulfill({
+      json: {
+        id: "exit",
+        direction: "exit",
+        lane: "exit-1",
+        reads: [],
+        plate,
+        status: "VERIFIED",
+        source: "MANUAL",
+      },
+    }),
+  );
+  await page.route("**/api/operations/*/exit", (route) =>
+    route.fulfill({ json: state() }),
+  );
+  await page.route("**/api/operations/*/simulate-departure", (route) => {
+    const body = route.request().postDataJSON();
+    expect(route.request().headers()["x-csrf-token"]).toBe(
+      authSession.csrf_token,
+    );
+    if (lost) {
+      expect(body).toEqual(lost);
+      return route.fulfill({ json: state() });
+    }
+    const outcome = ["fault", "opened", "timeout", "opened", "passed"][
+      version - 4
+    ];
+    expect(body).toEqual({
+      request_id: expect.any(String),
+      expected_version: version,
+      visit_id: "visit",
+      settlement_id: receipt.request_id,
+      direction: "exit",
+      lane: "exit-1",
+      plate,
+      outcome,
+      verified_position:
+        outcome === "opened"
+          ? "same_vehicle_waiting"
+          : outcome === "passed"
+            ? "departed"
+            : undefined,
+    });
+    command = outcome === "passed" ? "confirm_departure" : `exit_${outcome}`;
+    version++;
+    if (outcome === "passed") {
+      lost = body;
+      return route.abort("failed");
+    }
+    return route.fulfill({ json: state() });
+  });
+  await page.goto("/operations");
+  await page.getByRole("radio", { name: "Exit" }).click();
+  await input(page, "Exit").fill(plate);
+  await button(page, "Verify plate").click();
+  await button(page, "Find open visit").click();
+  await expect(button(page, "Simulate opening")).toBeDisabled();
+  await button(page, "Simulate barrier fault").click();
+  for (const title of ["Barrier fault", "Departure timed out"]) {
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    await expect(page.getByText(/visit remains open/)).toBeVisible();
+    await expect(button(page, "Start cash collection")).toHaveCount(0);
+    await expect(button(page, "Retry opening")).toBeDisabled();
+    await page.getByRole("radio", { name: /same vehicle is waiting/ }).check();
+    await expect(button(page, "Confirm departure")).toBeDisabled();
+    await button(page, "Retry opening").click();
+    await expect(page.getByText("Simulated barrier open")).toBeVisible();
+    await expect(button(page, "Confirm departure")).toBeDisabled();
+    if (title === "Barrier fault")
+      await button(page, "Simulate timeout").click();
+  }
+  await page.getByRole("radio", { name: /crossed the exit/ }).check();
+  await button(page, "Confirm departure").click();
+  await button(page, "Retry departure event").click();
+  await expect(page.getByText("Visit completed")).toBeVisible();
+  const bill = page.getByRole("region", { name: "Frozen bill" });
+  await expect(bill).toContainText("1h 59m 0s");
+  await expect(bill).toContainText("2h 3m 0s");
+  await expect(button(page, "Confirm departure")).toHaveCount(0);
+  await expect(button(page, "Simulate opening")).toHaveCount(0);
+  await expect(button(page, "Recheck visit")).toHaveCount(0);
+  await button(page, "Next vehicle").click();
+  await expect(input(page, "Exit")).toHaveValue("");
+  expect(version).toBe(9);
+});

@@ -28,6 +28,7 @@ from apps.api.app.schemas.operations import (
     CheckoutRequest,
     CheckoutResult,
     CheckoutTarget,
+    DepartureSimulation,
     Direction,
     EntryRequest,
     EntryResult,
@@ -40,6 +41,7 @@ from apps.api.app.schemas.responses import AnprResult
 from apps.api.app.schemas.visit import (
     AuthorizeEntry,
     CheckoutCommand,
+    DepartureCommand,
     SettlementCommand,
 )
 from apps.api.app.services.auth_service import now
@@ -48,6 +50,7 @@ from apps.api.app.services.visit_service import (
     TRANSITIONS,
     apply_command,
     lock_reference,
+    settled_bill,
 )
 from parking_vision.recognition.plates import PLATE_PATTERN, normalize_plate_text
 
@@ -143,6 +146,14 @@ def review_plate(
         ):
             raise HTTPException(
                 409, "Entry already recorded. Review the existing visit."
+            )
+        if db.scalar(
+            select(VisitEvent.request_id).where(
+                VisitEvent.exit_attempt_id == attempt.id
+            )
+        ):
+            raise HTTPException(
+                409, "Departure already recorded. Start a new exit review."
             )
         if db.scalar(
             select(ParkingCheckout.id).where(
@@ -285,20 +296,13 @@ def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
     ):
         return ExitResult(action="review_history", **details)
     if visit.state == VisitState.AWAITING_DEPARTURE:
-        receipt = db.get(ParkingSettlement, event.request_id)
-        checkout = db.get(ParkingCheckout, receipt.checkout_id) if receipt else None
-        if (
-            not receipt
-            or receipt.visit_id != visit.id
-            or receipt.plate != visit.plate
-            or not checkout
-            or checkout.visit_id != visit.id
-            or checkout.status != "settled"
-            or checkout.payable_rupiah != receipt.amount_rupiah
-        ):
+        paid = settled_bill(db, visit, event)
+        if not paid:
             return ExitResult(action="review_history", **details)
+        receipt, checkout = paid
         return ExitResult(
             action="verify_settlement",
+            simulation_enabled=not get_settings().production,
             event=event,
             checkout=checkout,
             receipt=receipt,
@@ -334,12 +338,59 @@ def _locked_exit(
     visit = db.get(ParkingVisit, body.visit_id, with_for_update=True)
     if not visit or visit.version != body.expected_version or not visit.vehicle_id:
         raise HTTPException(409, "Visit changed. Recheck the current visit.")
-    # Keep registration stable between matching and the financial write.
+    # Keep registration stable between matching and the visit write.
     db.get(Vehicle, visit.vehicle_id, with_for_update=True)
     match = _match_exit(db, attempt)
     if match.action != action or not match.visit or match.visit.id != visit.id:
         raise HTTPException(409, "Verify the current exit match before continuing.")
     return match
+
+
+def simulate_departure(
+    db: Session, attempt_id: UUID, actor: User, body: DepartureSimulation
+) -> ExitResult:
+    if get_settings().production:
+        raise HTTPException(404, "Not found")
+    attempt = _verified_attempt(db, attempt_id, actor, body)
+    lock_reference(db, body.request_id)
+    previous = db.get(VisitEvent, body.request_id)
+    if not previous:
+        _locked_exit(db, attempt, body, "verify_settlement")
+    command = DepartureCommand(
+        command="confirm_departure"
+        if body.outcome == "passed"
+        else f"exit_{body.outcome}",
+        request_id=body.request_id,
+        visit_id=body.visit_id,
+        expected_version=body.expected_version,
+        occurred_at=previous.occurred_at if previous else now(),
+        exit_attempt_id=attempt.id,
+        settlement_id=body.settlement_id,
+        plate=body.plate,
+        reason=f"Exit simulation: {body.outcome}",
+    )
+    event = apply_command(db, command, actor)
+    # On replay report the original visit's current state, even after re-entry.
+    visit = db.get(
+        ParkingVisit, event.visit_id, with_for_update=True, populate_existing=True
+    )
+    db.expire(event)
+    if visit.state == VisitState.COMPLETED:
+        paid = settled_bill(db, visit)
+        if not paid:
+            raise HTTPException(409, "Missing settlement history. Request review.")
+        receipt, checkout = paid
+        result = ExitResult(
+            action="completed",
+            visit=public_visit(db, visit),
+            entry_attempt=db.get(PlateAttempt, visit.attempt_id),
+            receipt=receipt,
+            checkout=checkout,
+        )
+    else:
+        result = _match_exit(db, attempt)
+    db.commit()
+    return result
 
 
 def cash_review(db: Session, checkout_id: UUID | None) -> CashReview:
