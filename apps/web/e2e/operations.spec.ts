@@ -222,6 +222,10 @@ test("another arrival cannot overwrite a draft and a lost session releases the c
   await start(page);
   await button(page, "Arm sensor").click();
   await expect(button(page, "Disarm sensor")).toBeVisible();
+  counter = 0;
+  await page.waitForResponse("**/api/sensor/status");
+  await page.waitForResponse("**/api/sensor/status");
+  expect(calls).toBe(0);
   counter++;
   await expect(button(page, "Retry same vehicle")).toBeVisible();
   await input(page).fill("AB123");

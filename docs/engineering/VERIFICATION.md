@@ -1,5 +1,8 @@
 # Monorepo migration verification
 
+See [PRK-18 software MVP acceptance](MVP_ACCEPTANCE.md) for the latest simulated
+lane results, per-criterion evidence and reproduction steps.
+
 ## PRK-7 · Pending entry authorization
 
 All 218 Python tests passed with isolated PostgreSQL schemas, including

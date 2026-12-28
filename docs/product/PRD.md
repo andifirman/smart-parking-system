@@ -151,8 +151,8 @@ authorization and application availability.
 
 ## Software MVP acceptance criteria
 
-Each row is a future test obligation. Existing verification covers the baseline
-further below.
+See the [simulated MVP acceptance report](../engineering/MVP_ACCEPTANCE.md)
+for results and remaining hardware checks.
 
 | ID | Scenario | Required outcome |
 | --- | --- | --- |

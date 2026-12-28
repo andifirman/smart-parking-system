@@ -285,7 +285,10 @@ Install Chromium once before browser tests:
 npm exec --workspace @parking/web -- playwright install chromium
 ```
 
-Browser tests use fake camera input and mocked API results; they do not require
+For a real local API, PostgreSQL and recognition models, run the optional
+[software MVP acceptance suite](docs/engineering/MVP_ACCEPTANCE.md).
+
+Default browser tests use fake camera input and mocked API results. They do not require
 model weights or attached hardware. The API tests also use fake recognition and a real PostgreSQL database.
 The original image geometry tests exercise OpenCV in the real Python environment.
 
@@ -302,7 +305,7 @@ TEST_DATABASE_URL=postgresql+psycopg://parking:password@127.0.0.1:5432/parking_t
 
 In PowerShell, set `$env:TEST_DATABASE_URL` before `npm test`. Without this
 variable, database-dependent API tests are explicitly skipped; geometry, dataset,
-sensor, and frontend unit tests still run. Browser tests mock authentication and
+sensor, and frontend unit tests still run. Default browser tests mock authentication and
 recognition and require no database. `npm run api:types:check` also needs no
 running database. To inspect schema drift against the configured database:
 

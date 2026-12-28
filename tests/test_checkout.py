@@ -13,6 +13,7 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from apps.api.app import main
+from apps.api.app.models.auth import AuthSession
 from apps.api.app.models.visit import (
     ParkingCheckout,
     ParkingSettlement,
@@ -536,6 +537,13 @@ def test_cash_handover_after_failure_reconciles_original_reference(
             assert db.get(VisitEvent, UUID(cash["request_id"])) is None
     status = "reported" if reported else "reserved"
     assert client.get(check).json() == {"status": status}
+    with Session(database[0]) as db:
+        session = db.scalars(select(AuthSession)).one()
+        session.expires_at = datetime.now(session.expires_at.tzinfo) - timedelta(
+            seconds=1
+        )
+        db.commit()
+    assert client.get(check).status_code == 401
     make_operator(database)
     identity = sign_in(client, "operator@example.com")
     assert client.post(url + "/settle", json=original).status_code == 404
@@ -625,3 +633,42 @@ def test_lost_commit_response_is_resolved_without_new_collection(
 
 def test_cash_review_requires_staff_session(anonymous):
     assert anonymous.get(REVIEW).status_code == 401
+
+
+def test_stale_payment_cannot_settle_replacement_at_same_price(
+    admin_client, clock, database
+):
+    """A delayed terminal must not apply a cancelled quote to a new checkout."""
+    client = admin_client
+    _, url, body = setup_visit(client)
+    original = client.post(url, json=body).json()
+    stale = cash_request(body, original)
+    cancelled = client.post(url + "/cancel", json=cancellation(body, original)).json()
+    replacement = client.post(
+        url,
+        json={
+            **body,
+            "request_id": str(uuid4()),
+            "expected_version": cancelled["version"],
+        },
+    ).json()
+    current = cash_request(body, replacement)
+    assert current["amount_rupiah"] == stale["amount_rupiah"]
+    assert current["checkout_id"] != stale["checkout_id"]
+    client.post(url + "/reserve", json=current).raise_for_status()
+    for old in [stale, {**current, "checkout_id": stale["checkout_id"]}]:
+        assert (
+            client.post(
+                url + "/settle", json={**old, "cash_received": True}
+            ).status_code
+            == 409
+        )
+    with Session(database[0]) as db:
+        assert db.scalar(select(ParkingSettlement)) is None
+        assert (
+            db.get(ParkingCheckout, UUID(current["checkout_id"])).cash_reported_at
+            is None
+        )
+    paid = client.post(url + "/settle", json={**current, "cash_received": True}).json()
+    assert paid["receipt"]["checkout_id"] == current["checkout_id"]
+    assert paid["receipt"]["request_id"] == current["request_id"]
