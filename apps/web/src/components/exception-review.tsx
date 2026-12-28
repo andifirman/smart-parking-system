@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EvidencePhoto } from "@/components/evidence-preview";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -53,6 +54,7 @@ export function ExceptionReview({
   const client = useQueryClient();
   const path = `/api/reviews/${row.scope}/${row.id}`;
   const [action, setAction] = useState<ReviewDecision["action"]>();
+  const [selectedPhoto, setSelectedPhoto] = useState<string>();
   const [verified, setVerified] = useState(false);
   const [plate, setPlate] = useState("");
   const [reason, setReason] = useState("");
@@ -70,8 +72,11 @@ export function ExceptionReview({
     },
     retry: false,
   });
-  const detail = query.data;
+  const detail = query.isError ? undefined : query.data;
   const saved = decision.data;
+  const photos = detail?.photo_attempts ?? [];
+  const photo =
+    selectedPhoto && photos.includes(selectedPhoto) ? selectedPhoto : photos[0];
   const canResume = lane.canResume(row);
   const canExit =
     detail &&
@@ -131,6 +136,28 @@ export function ExceptionReview({
                   </p>
                 ))}
               </div>
+              {!saved && photo && (
+                <div className="min-w-0">
+                  {photos.length > 1 && (
+                    <div className="flex flex-wrap gap-2">
+                      {photos.map((id, i) => (
+                        <Button
+                          key={id}
+                          variant={id === photo ? "default" : "outline"}
+                          size="sm"
+                          aria-pressed={id === photo}
+                          onClick={() => setSelectedPhoto(id)}
+                        >
+                          {i === 0
+                            ? "Entry photo"
+                            : "Exit photo" + (photos.length > 2 ? " " + i : "")}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  <EvidencePhoto path={path} attempt={photo} />
+                </div>
+              )}
               {saved ? (
                 <div className="grid gap-3" role="status">
                   <strong>Review saved</strong>

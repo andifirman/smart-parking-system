@@ -45,6 +45,7 @@ from apps.api.app.schemas.visit import (
     SettlementCommand,
 )
 from apps.api.app.services.auth_service import now
+from apps.api.app.services.evidence import select_frames
 from apps.api.app.services.review_log import check_hold, record_review
 from apps.api.app.services.vehicle_service import lock_plate
 from apps.api.app.services.entry_service import public_visit
@@ -173,6 +174,7 @@ def review_plate(
             raise HTTPException(
                 409, "Checkout already recorded. Start a new exit review."
             )
+    select_frames(db, attempt, body.plate)
     attempt.plate = body.plate
     if body.plate is None:
         attempt.status = "DENIED" if body.direction == "entry" else "HELD"

@@ -49,6 +49,7 @@ from apps.api.app.schemas.operations import (
     ExitResult,
     PlateReview,
 )
+from apps.api.app.services.evidence import save_capture
 from apps.api.app.services.operations import (
     authorize_entry,
     cash_review,
@@ -194,8 +195,7 @@ def health() -> dict[str, object]:
         return {"status": "degraded", "models_loaded": False, "detail": str(exc)}
 
 
-@app.post("/api/anpr", response_model=AnprResult, dependencies=[Depends(current_identity)])
-async def analyze_plate(image: UploadFile = File(...)) -> dict[str, object]:
+async def read_image(image: UploadFile = File(...)) -> tuple[bytes, str]:
     if image.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=415, detail="Upload a JPEG, PNG, WEBP, or BMP image.")
     content = await image.read(MAX_UPLOAD_BYTES + 1)
@@ -203,6 +203,12 @@ async def analyze_plate(image: UploadFile = File(...)) -> dict[str, object]:
         raise HTTPException(status_code=400, detail="The uploaded image is empty.")
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Image size exceeds the 12 MB limit.")
+    return content, image.content_type
+
+
+@app.post("/api/anpr", response_model=AnprResult, dependencies=[Depends(current_identity)])
+async def analyze_plate(upload: tuple[bytes, str] = Depends(read_image)) -> dict[str, object]:
+    content, _ = upload
     try:
         def analyze() -> dict[str, object]:
             return get_anpr_service().analyze_bytes(content)
@@ -221,6 +227,7 @@ def capture_vehicle(
     expected_reads: int = Query(ge=0, lt=MAX_READS),
     same_vehicle: bool = False,
     raw: dict = Depends(analyze_plate),
+    upload: tuple[bytes, str] = Depends(read_image),
     # Recheck the session after potentially slow recognition.
     identity: Identity = Depends(current_identity, use_cache=False),
     db: Session = Depends(get_db),
@@ -229,7 +236,8 @@ def capture_vehicle(
     attempt = record_capture(
         db, attempt_id, identity.user.id, direction, expected_reads, same_vehicle, result
     )
-    response = CaptureResult(attempt=attempt, result=result)
+    warning = save_capture(db, attempt, result, *upload)
+    response = CaptureResult(attempt=attempt, result=result, storage_warning=warning)
     db.commit()
     return response
 

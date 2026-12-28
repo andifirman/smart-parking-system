@@ -47,7 +47,25 @@ class AttemptPublic(BaseModel):
     source: Literal["ANPR", "CORRECTED", "MANUAL"] | None
 
 
+class EvidenceImages(BaseModel):
+    media_type: Literal["image/jpeg", "image/png", "image/webp", "image/bmp"]
+    vehicle_base64: str
+    crops_base64: list[str]
+
+
+class EvidencePreview(BaseModel):
+    direction: Direction
+    plate: str | None
+    source: str | None
+    frame: int | None
+    captured_at: datetime | None
+    missing_reason: str | None
+    images: EvidenceImages | None
+    reads: list[PlateRead]
+
+
 class CaptureResult(BaseModel):
+    storage_warning: str | None = None
     attempt: AttemptPublic
     result: AnprResult
 
@@ -262,6 +280,7 @@ class ReviewRecord(BaseModel):
 
 
 class ReviewDetail(BaseModel):
+    photo_attempts: list[UUID] = Field(default_factory=list)
     revision: str
     plate: str | None
     state: str

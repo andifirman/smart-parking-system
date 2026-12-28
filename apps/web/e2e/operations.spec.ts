@@ -190,6 +190,21 @@ test("retry belongs to the same vehicle and conflicts stop further reads", async
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.route("**/api/operations/*/review", (route) =>
+    route.fulfill({
+      json: {
+        ...captureData(id, "VERIFIED", [[first], [other]]).attempt,
+        plate: first.plate_text,
+        source: "ANPR",
+      },
+    }),
+  );
+  await button(page, "Select " + first.plate_text).click();
+  await button(page, "Verify plate").click();
+  await expect(page.getByText("ANPR · Operator verified")).toBeVisible();
+  await expect(
+    page.getByAltText("Captured vehicle with detected plates"),
+  ).toHaveCount(0);
 });
 
 test("another arrival cannot overwrite a draft and a lost session releases the camera", async ({
@@ -1433,4 +1448,118 @@ test("an operator sees a persisted admin hold and cannot replace the current lan
   await expect(button(page, "Verify in Exit")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(input(page)).toHaveValue("D155AA");
+});
+
+const savedPhoto = {
+  direction: "entry",
+  plate: "D141AA",
+  source: "CORRECTED",
+  frame: 2,
+  reads: [read],
+  captured_at: queueRow.entered_at,
+  images: {
+    media_type: "image/jpeg",
+    vehicle_base64: anprResult.annotated_image_base64,
+    crops_base64: [read.crop_image_base64],
+  },
+};
+
+test("private review switches photos, shows storage failures and clears on session loss", async ({
+  page,
+}) => {
+  await page.route("**/api/visits?*", (route) =>
+    route.fulfill({
+      json: {
+        inside: 1,
+        pending_entry: 0,
+        items: [{ ...queueRow, scope: "visit" }],
+        has_more: false,
+      },
+    }),
+  );
+  await page.route("**/api/reviews/visit/visit-14", (route) =>
+    route.fulfill({
+      json: {
+        evidence: "exit_fault",
+        evidence_id: "fault",
+        photo_attempts: ["entry-id", "exit-id"],
+        actions: [],
+        history: [],
+      },
+    }),
+  );
+  let expired = false;
+  await page.route("**/api/reviews/visit/visit-14/images/entry-id", (route) =>
+    expired
+      ? route.fulfill({ status: 401, json: { detail: "Session expired" } })
+      : route.fulfill({ json: savedPhoto }),
+  );
+  await page.route("**/api/reviews/visit/visit-14/images/exit-id", (route) =>
+    route.fulfill({
+      json: {
+        ...savedPhoto,
+        direction: "exit",
+        images: null,
+        missing_reason: "Private image file is missing.",
+      },
+    }),
+  );
+  await page.goto("/operations");
+  await page.getByRole("button", { name: /Review D141AA/ }).click();
+  await expect(page.getByAltText("Entry vehicle")).toBeVisible();
+  await expect(page.getByAltText("Entry plate crop 1")).toBeVisible();
+  await expect(page.getByText("OCR B1497LK")).toBeVisible();
+  await button(page, "Exit photo").click();
+  await expect(page.getByText(/Private image file is missing/)).toBeVisible();
+  await expect(page.locator("img")).toHaveCount(0);
+  expired = true;
+  await button(page, "Entry photo").click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator("img")).toHaveCount(0);
+});
+
+test("logout clears the entry photo and crop during exit verification", async ({
+  page,
+}) => {
+  await page.route("**/api/operations/*/review", (route) =>
+    route.fulfill({
+      json: {
+        id: "exit-id",
+        plate: "D141AA",
+        direction: "exit",
+        source: "MANUAL",
+        lane: "exit-1",
+        reads: [],
+        status: "VERIFIED",
+      },
+    }),
+  );
+  await page.route("**/api/operations/*/exit", (route) =>
+    route.fulfill({
+      json: {
+        action: "checkout",
+        visit: { ...queueRow, state: "ACTIVE" },
+        entry_attempt: { id: "entry-id", source: "CORRECTED", reads: [[read]] },
+      },
+    }),
+  );
+  await page.route("**/api/reviews/visit/visit-14/images/entry-id", (route) =>
+    route.fulfill({ json: savedPhoto }),
+  );
+  await page.route("**/api/auth/logout", (route) =>
+    route.fulfill({ json: { detail: "Signed out." } }),
+  );
+  await page.goto("/operations");
+  await page.getByRole("radio", { name: "Exit" }).click();
+  await input(page, "Exit").fill("D141AA");
+  await button(page, "Verify plate").click();
+  await button(page, "Find open visit").click();
+  await expect(page.getByAltText("Entry vehicle")).toBeVisible();
+  await expect(page.getByAltText("Entry plate crop 1")).toBeVisible();
+  if (await button(page, "Open navigation menu").isVisible())
+    await button(page, "Open navigation menu").click();
+  await button(page, "Sign out").click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator("img")).toHaveCount(0);
+  await expect(page.getByText(/D141AA/)).toHaveCount(0);
 });

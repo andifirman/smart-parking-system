@@ -198,3 +198,5 @@ export function simulateVehicle(): Promise<SensorStatus> {
 export type ReviewDecision = components["schemas"]["ReviewDecision"];
 export type ReviewDetail = components["schemas"]["ReviewDetail"];
 export type ReviewResult = components["schemas"]["ReviewResult"];
+
+export type EvidencePreview = components["schemas"]["EvidencePreview"];

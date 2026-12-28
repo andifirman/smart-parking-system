@@ -26,7 +26,6 @@ import {
   healthOptions,
   request,
   sensorOptions,
-  type AnprResult,
   type CaptureResult,
   type CashRequest,
   type CashReview,
@@ -67,7 +66,8 @@ export function OperationsPage() {
   const [entryRequestId, setEntryRequestId] = useState(() =>
     crypto.randomUUID(),
   );
-  const [result, setResult] = useState<AnprResult>();
+  const [capture, setCapture] = useState<CaptureResult>();
+  const result = capture?.result;
   const [editing, setEditing] = useState(false);
   const [arrival, setArrival] = useState(false);
   const [pending, setPending] = useState<
@@ -131,7 +131,7 @@ export function OperationsPage() {
     setExit(undefined);
     setExitRetry(undefined);
     setEntryRequestId(crypto.randomUUID());
-    setResult(undefined);
+    setCapture(undefined);
     setError("");
     setArrival(false);
     setEditing(false);
@@ -242,7 +242,11 @@ export function OperationsPage() {
           `${url}/review`,
           json(action),
         );
-        if (!signal.aborted) setAttempt(saved);
+        if (!signal.aborted) {
+          setAttempt(saved);
+          // The verified plate may select an earlier frame instead of this retry.
+          if (saved.reads.length > 1) setCapture(undefined);
+        }
       } else {
         const image = await camera.capture();
         if (signal.aborted) return;
@@ -260,7 +264,7 @@ export function OperationsPage() {
         });
         if (!signal.aborted) {
           setAttempt(data.attempt);
-          setResult(data.result);
+          setCapture(data);
         }
       }
     } catch (cause) {
@@ -498,6 +502,15 @@ export function OperationsPage() {
                   Payment status unknown. Cash was reported as received. Do not
                   collect again. Retry the original confirmation or recheck the
                   visit.
+                </AlertDescription>
+              </Alert>
+            )}
+            {capture?.storage_warning && (
+              <Alert variant="destructive" className="action-alert">
+                <AlertTitle>Photo not saved</AlertTitle>
+                <AlertDescription>
+                  {capture.storage_warning} Verify the vehicle directly and
+                  notify an admin.
                 </AlertDescription>
               </Alert>
             )}

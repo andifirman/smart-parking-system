@@ -668,6 +668,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reviews/{scope}/{subject_id}/images/{attempt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Images */
+        get: operations["review_images_api_reviews__scope___subject_id__images__attempt_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sensor/simulate": {
         parameters: {
             query?: never;
@@ -945,6 +962,8 @@ export interface components {
         CaptureResult: {
             attempt: components["schemas"]["AttemptPublic"];
             result: components["schemas"]["AnprResult"];
+            /** Storage Warning */
+            storage_warning?: string | null;
         };
         /** CashConfirmation */
         CashConfirmation: {
@@ -1377,6 +1396,39 @@ export interface components {
             rate: components["schemas"]["EntryRate"];
             /** Registered Vehicle Id */
             registered_vehicle_id: string | null;
+        };
+        /** EvidenceImages */
+        EvidenceImages: {
+            /** Crops Base64 */
+            crops_base64: string[];
+            /**
+             * Media Type
+             * @enum {string}
+             */
+            media_type: "image/jpeg" | "image/png" | "image/webp" | "image/bmp";
+            /** Vehicle Base64 */
+            vehicle_base64: string;
+        };
+        /** EvidencePreview */
+        EvidencePreview: {
+            /** Captured At */
+            captured_at: string | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "entry" | "exit";
+            /** Frame */
+            frame: number | null;
+            images: components["schemas"]["EvidenceImages"] | null;
+            /** Missing Reason */
+            missing_reason: string | null;
+            /** Plate */
+            plate: string | null;
+            /** Reads */
+            reads: components["schemas"]["PlateRead"][];
+            /** Source */
+            source: string | null;
         };
         /** ExitEvent */
         ExitEvent: {
@@ -2200,6 +2252,8 @@ export interface components {
             evidence_time: string | null;
             /** History */
             history: components["schemas"]["ReviewRecord"][];
+            /** Photo Attempts */
+            photo_attempts?: string[];
             /** Plate */
             plate: string | null;
             /** Revision */
@@ -3953,6 +4007,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_images_api_reviews__scope___subject_id__images__attempt_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: "attempt" | "visit";
+                subject_id: string;
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePreview"];
                 };
             };
             /** @description Validation Error */

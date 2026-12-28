@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EvidencePhoto } from "@/components/evidence-preview";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -153,6 +154,12 @@ export function ExitReview({
                 {(item.ocr_confidence * 100).toFixed(1)}%
               </p>
             ))}
+            {entry?.id && (
+              <EvidencePhoto
+                path={`/api/reviews/visit/${visit.id}`}
+                attempt={entry.id}
+              />
+            )}
           </div>
           {receipt && (
             <section aria-label="Parking receipt" className="w-full">

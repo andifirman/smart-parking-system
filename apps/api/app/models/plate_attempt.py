@@ -1,7 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -42,3 +49,28 @@ class PlateAttempt(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+    # A correction reuses the original capture without copying private images.
+    capture_origin_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plate_attempts.id")
+    )
+
+
+class CaptureEvidence(Base):
+    __tablename__ = "capture_evidence"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "frame"),
+        CheckConstraint("frame BETWEEN 1 AND 3", name="evidence_frame"),
+        CheckConstraint(
+            "checksum IS NOT NULL OR missing_reason IS NOT NULL",
+            name="evidence_outcome",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    attempt_id: Mapped[UUID] = mapped_column(ForeignKey("plate_attempts.id"))
+    frame: Mapped[int]
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    checksum: Mapped[str | None] = mapped_column(String(64))
+    missing_reason: Mapped[str | None] = mapped_column(String(120))

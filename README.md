@@ -531,6 +531,39 @@ the updated API.
 Migration `98af3126ad07` stores actual duration and links exit events to plate
 reads. It blocks downgrades that would discard this evidence.
 
+## Private parking photos
+
+Run `uv run alembic upgrade head` before starting the API. Migration
+`9f0d81e23b46` records capture references, timestamps, checksums and reasons
+for missing files. It prevents downgrades that would discard this history.
+Use a dedicated persistent `EVIDENCE_DIR` for each database. The default is
+`~/.local/share/smart-parking/evidence`. Keep it outside the checkout and
+any web server root, owned by the API user with mode `0700`. Back up the
+directory and database together and protect the backups as private data.
+
+**Parking operations** saves the original vehicle image and detected plate
+crops together under an opaque filename. **Inspection** uploads stay
+diagnostic. While a read is uncertain the latest frame and the most recent
+frame for each distinct OCR candidate can still be selected. Verification
+keeps the newest matching frame, falling back to the last capture for a
+correction or an unreadable plate. Unused files are discarded after commit.
+A corrected exception shares the original capture and keeps the OCR history.
+
+Use **Review evidence** in the visit queue to compare entry and exit photos.
+Exit verification also shows the entry photo. Staff can read images only
+through an authenticated review of a linked visit or exception. Admins
+handle photos on escalated cases and closed standalone reads. Session loss
+clears previews. A missing photo does not reverse a passage or a payment.
+Check the vehicle directly and escalate if the evidence is insufficient.
+
+If storage fails, restore access or free space, then run
+`uv run python -m infrastructure.scripts.reconcile_evidence` during a quiet
+period. This checks file integrity, updates missing reasons, recognizes
+restored files and counts orphan files. The scan serializes with capture
+writes. Verify the database and directory belong together before adding
+`--remove-orphans` to delete abandoned staged files and unreferenced bundles.
+This command has no age-based deletion policy.
+
 ## Inspection camera and Arduino trigger
 
 The workspace opens on the **Camera** tab in **Entry** mode. Choose **Entry** or

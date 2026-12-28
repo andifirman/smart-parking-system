@@ -13,14 +13,20 @@ from apps.api.app.models.auth import User
 from apps.api.app.models.plate_attempt import PlateAttempt
 from apps.api.app.models.visit import (
     OPEN_STATES,
+    ParkingCheckout,
     ParkingVisit,
     ReviewEvent,
     VisitEvent,
     VisitState,
 )
-from apps.api.app.schemas.operations import ReviewDecision, ReviewDetail, ReviewResult
+from apps.api.app.schemas.operations import (
+    EvidencePreview,
+    ReviewDecision,
+    ReviewDetail,
+    ReviewResult,
+)
 from apps.api.app.schemas.visit import VisitCommand
-from apps.api.app.services import entry_service
+from apps.api.app.services import entry_service, evidence as photos
 from apps.api.app.services.auth_service import now
 from apps.api.app.services.operations import _locked_attempt
 from apps.api.app.services.review_log import record_review, review_condition
@@ -42,6 +48,34 @@ def _subject(db, scope, subject_id, *, lock=False):
     if not subject:
         raise HTTPException(404, "Review not found.")
     return subject
+
+
+def _photo_attempts(db: Session, subject: ParkingVisit | PlateAttempt) -> list[UUID]:
+    if isinstance(subject, PlateAttempt):
+        return [subject.id]
+    # Never infer an image association from plate text or a client-supplied path.
+    ids = [subject.attempt_id]
+    ids.extend(
+        db.scalars(
+            select(VisitEvent.exit_attempt_id)
+            .where(
+                VisitEvent.visit_id == subject.id,
+                VisitEvent.exit_attempt_id.is_not(None),
+            )
+            .order_by(VisitEvent.version)
+        )
+    )
+    for checkout in db.scalars(
+        select(ParkingCheckout).where(ParkingCheckout.visit_id == subject.id)
+    ):
+        for key in (
+            checkout.exit_attempt_id,
+            checkout.cash_attempt_id,
+            checkout.cash_report_attempt_id,
+        ):
+            if key:
+                ids.append(key)
+    return list(dict.fromkeys(ids))
 
 
 def _detail(
@@ -131,7 +165,44 @@ def review_detail(
     identity: Identity = Depends(current_identity),
     db: Session = Depends(get_db),
 ) -> ReviewDetail:
-    return _detail(db, _subject(db, scope, subject_id), identity.user)
+    subject = _subject(db, scope, subject_id)
+    detail = _detail(db, subject, identity.user)
+    if _can_view_images(detail, identity.user, scope):
+        detail.photo_attempts = _photo_attempts(db, subject)
+    return detail
+
+
+def _can_view_images(detail: ReviewDetail, actor: User, scope: Scope) -> bool:
+    if actor.role == "admin":
+        return True
+    # Closed reads may share their capture with a later visit under admin hold.
+    if scope == "attempt" and not detail.actions:
+        return False
+    return actor.role == "operator" and not (
+        detail.history and detail.history[0].outcome == "escalated"
+    )
+
+
+@router.get("/{scope}/{subject_id}/images/{attempt_id}")
+def review_images(
+    scope: Scope,
+    subject_id: UUID,
+    attempt_id: UUID,
+    identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> EvidencePreview:
+    subject = _subject(db, scope, subject_id, lock=True)
+    detail = _detail(db, subject, identity.user)
+    if not _can_view_images(detail, identity.user, scope):
+        raise HTTPException(403, "Admin review required.")
+    if attempt_id not in _photo_attempts(db, subject):
+        raise HTTPException(404, "No capture in this review.")
+    attempt = db.get(PlateAttempt, attempt_id)
+    if not attempt:
+        raise HTTPException(404, "No capture in this review.")
+    result = photos.preview(db, attempt)
+    db.commit()
+    return result
 
 
 @router.post("/{scope}/{subject_id}")
@@ -166,6 +237,7 @@ def decide(
     elif body.action == "release":
         before = "ADMIN_HOLD"
         if isinstance(subject, PlateAttempt):
+            photos.select_frames(db, subject, subject.plate)
             outcome, after = "dismissed", "CLOSED_READ"
         else:
             outcome = "released"
@@ -175,7 +247,11 @@ def decide(
             raise HTTPException(
                 409, "Verify a different plate or review the existing conflict."
             )
+        photos.select_frames(db, subject, body.plate)
         corrected = PlateAttempt(
+            capture_origin_id=(subject.capture_origin_id or subject.id)
+            if subject.reads
+            else None,
             id=uuid4(),
             actor_id=actor.id,
             direction=subject.direction,

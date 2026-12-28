@@ -43,7 +43,8 @@ def test_database_url():
 
 
 @pytest.fixture
-def database(monkeypatch, test_database_url):
+def database(monkeypatch, test_database_url, tmp_path):
+    monkeypatch.setenv("EVIDENCE_DIR", str(tmp_path / "evidence"))
     monkeypatch.setenv("DATABASE_URL", test_database_url)
     monkeypatch.setenv("APP_ORIGIN", "http://testserver")
     monkeypatch.setenv("APP_ENV", "development")
