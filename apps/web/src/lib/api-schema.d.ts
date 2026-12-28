@@ -737,6 +737,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Visits */
+        get: operations["list_visits_api_visits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/visits/{visit_id}": {
         parameters: {
             query?: never;
@@ -2361,11 +2378,56 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** VisitQueue */
+        VisitQueue: {
+            /** Has More */
+            has_more: boolean;
+            /** Inside */
+            inside: number;
+            /** Items */
+            items: components["schemas"]["VisitSummary"][];
+            /** Pending Entry */
+            pending_entry: number;
+        };
         /**
          * VisitState
          * @enum {string}
          */
         VisitState: "PENDING_ENTRY" | "ACTIVE" | "CHECKOUT_PENDING" | "AWAITING_DEPARTURE" | "COMPLETED" | "CANCELLED";
+        /** VisitSummary */
+        VisitSummary: {
+            /** Amount Rupiah */
+            amount_rupiah: number | null;
+            /** Barrier Opened */
+            barrier_opened: boolean;
+            /** Departed At */
+            departed_at: string | null;
+            /** Entered At */
+            entered_at: string | null;
+            /** Entry Source */
+            entry_source: string | null;
+            /** Exit Source */
+            exit_source: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issue */
+            issue: ("identity" | "history" | "entry_timeout" | "entry_observed" | "cash_reserved" | "cash_reported" | "exit_fault" | "exit_timeout") | null;
+            /** Lane */
+            lane: string;
+            /** Plate */
+            plate: string | null;
+            /** Settled At */
+            settled_at: string | null;
+            /** Settlement */
+            settlement: ("CASH" | "NO_PAYMENT_REQUIRED") | null;
+            /** State */
+            state: components["schemas"]["VisitState"] | ("HELD" | "REVIEW" | "RETRY");
+            /** Updated At */
+            updated_at: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -3935,6 +3997,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VehicleChangePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_visits_api_visits_get: {
+        parameters: {
+            query?: {
+                view?: "open" | "pending" | "inside" | "checkout" | "departure" | "exceptions" | "history";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitQueue"];
                 };
             };
             /** @description Validation Error */

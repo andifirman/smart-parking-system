@@ -38,6 +38,9 @@ export function EntryPassage({
     mutationFn: (body: EntrySimulation) =>
       jsonRequest<Visit>(`${url}/simulate-entry`, body),
     onSuccess: (visit) => client.setQueryData(queryKey, visit),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ["visit-queue"] });
+    },
   });
 
   const visit = current.data;

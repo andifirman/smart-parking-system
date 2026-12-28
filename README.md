@@ -394,6 +394,27 @@ terms or a conflicting vehicle identity require admin review. Migration
 `067b4ebd5626` leaves historical terms unknown on older visits and blocks
 downgrades that would destroy passage evidence or terms.
 
+### Review the visit queue
+
+Use **Visit queue** in the lane toolbar to jump to the records below the
+camera without losing the current review. **Open visits** shows the latest
+activity first. The **inside** count includes active visits, pending checkouts
+and paid vehicles awaiting departure. **Pending entry** is counted separately.
+These counts cover the entire site even when you filter or change pages.
+
+- **Pending checkout** shows the frozen amount and payment status. Verify the
+  plate in **Exit** before taking any action on a bill.
+- **Awaiting departure** shows the settlement and any barrier issue.
+- **Exceptions** includes unresolved plate reads, held exits, uncertain
+  movement, conflicting records and cash that needs reconciliation.
+- **Parking history** lists completed visits and cancelled entries. Times
+  are in WIB. An unavailable identity source is never inferred from a plate.
+
+The queue refreshes after lane operations, on focus and every 15 seconds
+while visible. Use **Refresh queue** to check immediately. Signing out or
+losing the session clears private rows and drafts. A fresh session loads the
+committed records without resending any payment or barrier request.
+
 Migration `189c18a4280c` preserves older visits without guessing their pricing
 category. It prevents a downgrade that would erase recorded entry checks.
 

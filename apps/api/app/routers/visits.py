@@ -1,16 +1,32 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from apps.api.app.core.config import get_settings
 from apps.api.app.core.security import Identity, current_identity
 from apps.api.app.db.session import get_db
 from apps.api.app.models.visit import ParkingVisit
-from apps.api.app.schemas.visit import EntrySimulation, VisitPublic
-from apps.api.app.services import entry_service
+from apps.api.app.schemas.visit import (
+    EntrySimulation,
+    VisitPublic,
+    VisitQueue,
+    VisitView,
+)
+from apps.api.app.services import entry_service, visit_queue
 
 router = APIRouter(prefix="/api/visits", tags=["Parking visits"])
+
+
+@router.get("")
+def list_visits(
+    view: VisitView = "open",
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    _identity: Identity = Depends(current_identity),
+    db: Session = Depends(get_db),
+) -> VisitQueue:
+    return visit_queue.list_visits(db, view, offset, limit)
 
 
 @router.get("/{visit_id}", response_model=VisitPublic)

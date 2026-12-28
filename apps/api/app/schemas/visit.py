@@ -140,3 +140,44 @@ class VisitPublic(BaseModel):
     actual_microseconds: int | None
     entry_snapshot: EntrySnapshot | None
     entry_review: EntrySimulation | None = None
+
+
+VisitView = Literal[
+    "open", "pending", "inside", "checkout", "departure", "exceptions", "history"
+]
+
+
+class VisitSummary(BaseModel):
+    id: UUID
+    state: VisitState | Literal["HELD", "REVIEW", "RETRY"]
+    plate: str | None
+    lane: str
+    entry_source: str | None
+    exit_source: str | None
+    updated_at: datetime | None
+    entered_at: datetime | None
+    departed_at: datetime | None
+    amount_rupiah: int | None
+    settlement: Literal["CASH", "NO_PAYMENT_REQUIRED"] | None
+    settled_at: datetime | None
+    issue: (
+        Literal[
+            "identity",
+            "history",
+            "entry_timeout",
+            "entry_observed",
+            "cash_reserved",
+            "cash_reported",
+            "exit_fault",
+            "exit_timeout",
+        ]
+        | None
+    )
+    barrier_opened: bool
+
+
+class VisitQueue(BaseModel):
+    pending_entry: int
+    inside: int
+    items: list[VisitSummary]
+    has_more: bool

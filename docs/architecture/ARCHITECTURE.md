@@ -67,6 +67,16 @@ counting the vehicle as inside. The other open states (`ACTIVE`, `CHECKOUT_PENDI
 and `AWAITING_DEPARTURE`) count as confirmed inside for normal occupancy reports.
 Report unresolved passage separately so staff can see uncertainty.
 
+`GET /api/visits` returns a page of staff-only summaries and site-wide
+occupancy counts in one PostgreSQL statement. It joins the current event,
+the non-cancelled checkout and its receipt. The exceptions view also includes
+unresolved plate attempts without assigning them to a visit. The queue omits
+payment references, evidence payloads and opening permissions.
+
+Operations refreshes this query independently of the lane review. Session
+cleanup cancels outstanding reads and removes the private cache. Reloading
+restores committed records without resuming an old command.
+
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING_ENTRY: Authorize entry

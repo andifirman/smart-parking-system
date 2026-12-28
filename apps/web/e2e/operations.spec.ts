@@ -27,6 +27,11 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/visits**", () => {
     throw new Error("Unexpected visit request");
   });
+  await page.route("**/api/visits?*", (route) =>
+    route.fulfill({
+      json: { inside: 0, pending_entry: 0, items: [], has_more: false },
+    }),
+  );
 });
 
 function captureData(
@@ -1133,4 +1138,138 @@ test("a paid exit needs a fresh position check after fault and timeout and compl
   await button(page, "Next vehicle").click();
   await expect(input(page, "Exit")).toHaveValue("");
   expect(version).toBe(9);
+});
+
+const queueRow = {
+  id: "visit-14",
+  lane: "entry-1",
+  plate: "D141AA",
+  state: "AWAITING_DEPARTURE",
+  entry_source: "CORRECTED",
+  exit_source: "MANUAL",
+  entered_at: "2026-01-01T01:00:00Z",
+  updated_at: "2026-01-01T02:05:00Z",
+  amount_rupiah: 5000,
+  settlement: "CASH",
+  settled_at: "2026-01-01T02:01:00Z",
+  issue: "exit_fault",
+};
+
+test("keyboard queue review preserves a lane draft across arrivals, refresh and history", async ({
+  page,
+}) => {
+  let updated = false;
+  await page.route("**/api/visits?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const history = params.get("view") === "history";
+    const completed = {
+      ...queueRow,
+      state: "COMPLETED",
+      issue: null,
+      departed_at: "2026-01-01T02:10:00Z",
+    };
+    return route.fulfill({
+      json: {
+        inside: updated ? 0 : 1,
+        pending_entry: 0,
+        has_more: false,
+        items: history ? [completed] : updated ? [] : [queueRow],
+      },
+    });
+  });
+  await page.goto("/operations");
+  await input(page).fill("D142AA");
+  const queue = page.getByRole("region", { name: "Visit queue" });
+  await expect(queue).toContainText("1 inside · 0 pending entry");
+  await expect(queue).toContainText("Barrier fault");
+  await expect(queue).toContainText("Entry · CORRECTED / Exit · MANUAL");
+  await expect(queue).toContainText("Rp 5.000");
+  await expect(queue).toContainText("Cash received");
+  await page.getByRole("link", { name: "Visit queue" }).press("Enter");
+  await page.keyboard.press("Tab");
+  const view = page.getByRole("combobox", { name: "Visit view" });
+  await expect(view).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Refresh queue")).toBeFocused();
+  updated = true;
+  await page.keyboard.press("Enter");
+  await expect(queue).toContainText("No records");
+  await expect(input(page)).toHaveValue("D142AA");
+  await page.keyboard.press("Shift+Tab");
+  await expect(view).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: "Open visits" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(
+    page.getByRole("option", { name: "Parking history" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(queue).toContainText("Departure confirmed");
+  await expect(queue).toContainText("Out · 1 Jan 2026, 09:10");
+  await expect(input(page)).toHaveValue("D142AA");
+  expect(await queue.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.reload();
+  await expect(queue).toContainText("0 inside");
+  await expect(queue).not.toContainText("D141AA");
+});
+
+test("queue discards private rows on service failure, session loss and staff change", async ({
+  page,
+}) => {
+  let status = 200;
+  const queue = page.getByRole("region", { name: "Visit queue" });
+  await page.route("**/api/visits?*", (route) =>
+    route.fulfill({
+      status,
+      json:
+        status === 200
+          ? { inside: 1, pending_entry: 0, has_more: false, items: [queueRow] }
+          : { detail: "Session or service unavailable" },
+    }),
+  );
+  await page.goto("/operations");
+  await expect(queue).toContainText(queueRow.plate);
+  status = 503;
+  await button(page, "Refresh queue").click();
+  await expect(queue).toContainText("Queue unavailable");
+  await expect(queue).not.toContainText(queueRow.plate);
+  status = 200;
+  await button(page, "Refresh queue").click();
+  await expect(queue).toContainText(queueRow.plate);
+  status = 401;
+  await button(page, "Refresh queue").click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText(queueRow.plate)).toHaveCount(0);
+  const operator = {
+    ...authSession,
+    csrf_token: "operator-session",
+    user: {
+      ...authSession.user,
+      id: "second",
+      display_name: "Next operator",
+      role: "operator",
+    },
+  };
+  await page.route("**/api/auth/login", (route) =>
+    route.fulfill({ json: operator }),
+  );
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({ json: operator }),
+  );
+  await page.route("**/api/visits?*", (route) =>
+    route.fulfill({
+      json: { inside: 0, pending_entry: 0, has_more: false, items: [] },
+    }),
+  );
+  await page.getByLabel("Email", { exact: true }).fill("operator@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("test password");
+  await button(page, "Sign in").click();
+  await expect(page).toHaveURL(/\/$/);
+  if (await button(page, "Open navigation menu").isVisible())
+    await button(page, "Open navigation menu").click();
+  await page.getByRole("link", { name: "Parking operations" }).click();
+  await expect(queue).toContainText("No records");
+  await expect(page.getByText(queueRow.plate)).toHaveCount(0);
 });

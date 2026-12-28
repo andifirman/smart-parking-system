@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, LoaderCircle, ScanLine } from "lucide-react";
+import { OperatorQueue } from "@/components/visit-queue";
 import { AppHeader } from "@/components/app-header";
 import { CameraPanel, SensorStrip } from "@/components/camera-panel";
 import { ExitActions, ExitReview } from "@/components/exit-review";
@@ -50,6 +51,7 @@ function checkoutPath(action: CheckoutAction) {
 
 export function OperationsPage() {
   const { session } = useAuth();
+  const client = useQueryClient();
   const [unconfirmed, setUnconfirmed] = useState(() =>
     pendingCashReview(session!),
   );
@@ -276,6 +278,7 @@ export function OperationsPage() {
         );
     } finally {
       if (active.current === controller) {
+        void client.invalidateQueries({ queryKey: ["visit-queue"] });
         active.current = null;
         setPending(null);
       }
@@ -310,6 +313,9 @@ export function OperationsPage() {
           <section className="capture-workspace" aria-labelledby="lane-title">
             <div className="source-toolbar">
               <h1 id="lane-title">{label} lane 1</h1>
+              <a className="text-sm font-medium underline" href="#visit-queue">
+                Visit queue
+              </a>
               <span className="text-xs text-muted-foreground">
                 {locked
                   ? "Finish this vehicle to switch modes"
@@ -617,6 +623,7 @@ export function OperationsPage() {
             </p>
           </aside>
         </div>
+        <OperatorQueue />
       </main>
     </div>
   );
