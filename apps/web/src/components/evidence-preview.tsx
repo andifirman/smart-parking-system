@@ -20,6 +20,8 @@ export function EvidencePhoto({
   if (query.isError)
     return <p role="alert">Photo unavailable. {query.error.message}</p>;
   const {
+    status,
+    expired_at,
     direction,
     plate,
     source,
@@ -42,11 +44,14 @@ export function EvidencePhoto({
           </span>
         )}
       </figcaption>
-      {missing_reason && (
-        <p className="text-warning">
-          {missing_reason} Verify the vehicle directly.
+      {status === "EXPIRED" && (
+        <p>
+          Photo expired
+          {expired_at && " on " + formatJakartaTime(expired_at) + " WIB"}. The
+          parking record is unchanged.
         </p>
       )}
+      {missing_reason && <p className="text-warning">{missing_reason}</p>}
       {images && (
         <>
           <img

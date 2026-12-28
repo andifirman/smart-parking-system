@@ -1563,3 +1563,116 @@ test("logout clears the entry photo and crop during exit verification", async ({
   await expect(page.locator("img")).toHaveCount(0);
   await expect(page.getByText(/D141AA/)).toHaveCount(0);
 });
+
+test("only admins can change photo retention and stale changes stay unsaved", async ({
+  page,
+}) => {
+  let config = { days: 30, version: 0 };
+  await page.route("**/api/admin/evidence-retention", (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON();
+      expect(route.request().headers()["x-csrf-token"]).toBe(
+        authSession.csrf_token,
+      );
+      if (body.version !== config.version)
+        return route.fulfill({
+          status: 409,
+          json: { detail: "Retention changed. Reopen settings." },
+        });
+      config = { days: body.days, version: config.version + 1 };
+    }
+    return route.fulfill({ json: config });
+  });
+  await page.goto("/operations");
+  await button(page, "Photo retention").click();
+  const input = page.getByRole("spinbutton", {
+    name: "Keep photos for (days)",
+  });
+  await expect(input).toHaveValue("30");
+  await input.fill("0");
+  await button(page, "Save retention").click();
+  expect(config.version).toBe(0);
+  await input.fill("10");
+  await input.press("Enter");
+  await expect(
+    page.getByText("Saved photo retention for 10 days."),
+  ).toBeVisible();
+  config = { days: 25, version: 2 };
+  await input.fill("12");
+  await button(page, "Save retention").click();
+  await expect(page.getByRole("alert")).toContainText("Retention changed");
+  await page.keyboard.press("Escape");
+  await expect(input).toHaveCount(0);
+  await button(page, "Photo retention").click();
+  await expect(input).toHaveValue("25");
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      json: { ...authSession, user: { ...authSession.user, role: "operator" } },
+    }),
+  );
+  await page.reload();
+  await expect(button(page, "Refresh queue")).toBeVisible();
+  await expect(button(page, "Photo retention")).toHaveCount(0);
+});
+
+test("expired images keep the original plate and review history", async ({
+  page,
+}) => {
+  await page.route("**/api/visits?*", (route) =>
+    route.fulfill({
+      json: {
+        inside: 0,
+        pending_entry: 0,
+        items: [
+          { ...queueRow, scope: "visit", state: "COMPLETED", issue: null },
+        ],
+        has_more: false,
+      },
+    }),
+  );
+  await page.route("**/api/reviews/visit/visit-14", (route) =>
+    route.fulfill({
+      json: {
+        state: "COMPLETED",
+        evidence_id: "done",
+        evidence: "confirm_departure",
+        attempt: {
+          lane: "entry-1",
+          source: "CORRECTED",
+          plate: "D141AA",
+          reads: [[read]],
+        },
+        photo_attempts: ["entry-id"],
+        actions: [],
+        history: [
+          {
+            actor_name: "Admin",
+            outcome: "released",
+            recorded_at: queueRow.updated_at,
+            before: "ADMIN_HOLD",
+            after: "COMPLETED",
+            reason: "Dispute resolved",
+            evidence_id: "done",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/reviews/visit/visit-14/images/entry-id", (route) =>
+    route.fulfill({
+      json: {
+        ...savedPhoto,
+        status: "EXPIRED",
+        expired_at: queueRow.updated_at,
+        images: null,
+      },
+    }),
+  );
+  await page.goto("/operations");
+  await page.getByRole("button", { name: /Review D141AA/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Photo expired");
+  await expect(dialog).toContainText("OCR B1497LK");
+  await expect(dialog).toContainText("Dispute resolved");
+  await expect(dialog.locator("img")).toHaveCount(0);
+});

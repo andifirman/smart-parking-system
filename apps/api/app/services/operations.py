@@ -5,6 +5,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from apps.api.app.core.config import get_settings
+from apps.api.app.db.session import retention_read_lock
 from apps.api.app.models.auth import User
 from apps.api.app.models.plate_attempt import PlateAttempt
 from apps.api.app.models.vehicle import Vehicle
@@ -59,6 +60,7 @@ from parking_vision.recognition.plates import PLATE_PATTERN, normalize_plate_tex
 
 
 def _locked_attempt(db: Session, attempt_id: UUID) -> PlateAttempt | None:
+    retention_read_lock(db)
     # Capture, review and admission share a lock even before the row exists.
     db.execute(select(func.pg_advisory_xact_lock(3, func.hashtext(str(attempt_id)))))
     return db.get(PlateAttempt, attempt_id)

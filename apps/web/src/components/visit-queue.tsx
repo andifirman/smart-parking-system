@@ -4,6 +4,8 @@ import {
   ExceptionReview,
   type LaneReview,
 } from "@/components/exception-review";
+import { RetentionSettings } from "@/components/retention-settings";
+import { useAuth } from "@/hooks/auth-context";
 import { RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -162,6 +164,7 @@ function QueueRow({ row, review }: { row: VisitSummary; review: () => void }) {
 const limit = 20;
 
 export function OperatorQueue({ lane }: { lane: LaneReview }) {
+  const { session } = useAuth();
   const [selected, setSelected] = useState<VisitSummary>();
   const [view, setView] = useState("open");
   const [offset, setOffset] = useState(0);
@@ -233,6 +236,7 @@ export function OperatorQueue({ lane }: { lane: LaneReview }) {
             />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
+          {session?.user.role === "admin" && <RetentionSettings />}
         </div>
       </div>
       {queue.isPending && (

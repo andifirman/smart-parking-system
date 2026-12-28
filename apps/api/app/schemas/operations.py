@@ -53,7 +53,15 @@ class EvidenceImages(BaseModel):
     crops_base64: list[str]
 
 
+class RetentionPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+    days: Annotated[int, Field(strict=True, ge=1, le=36500)]
+    version: Annotated[int, Field(strict=True, ge=0)]
+
+
 class EvidencePreview(BaseModel):
+    status: Literal["AVAILABLE", "MISSING", "EXPIRED"]
+    expired_at: datetime | None
     direction: Direction
     plate: str | None
     source: str | None

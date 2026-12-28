@@ -1,4 +1,22 @@
 export interface paths {
+    "/api/admin/evidence-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Policy */
+        get: operations["get_policy_api_admin_evidence_retention_get"];
+        /** Update Policy */
+        put: operations["update_policy_api_admin_evidence_retention_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/invitations": {
         parameters: {
             query?: never;
@@ -1418,6 +1436,8 @@ export interface components {
              * @enum {string}
              */
             direction: "entry" | "exit";
+            /** Expired At */
+            expired_at: string | null;
             /** Frame */
             frame: number | null;
             images: components["schemas"]["EvidenceImages"] | null;
@@ -1429,6 +1449,11 @@ export interface components {
             reads: components["schemas"]["PlateRead"][];
             /** Source */
             source: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "AVAILABLE" | "MISSING" | "EXPIRED";
         };
         /** ExitEvent */
         ExitEvent: {
@@ -2217,6 +2242,13 @@ export interface components {
              */
             expires_at: string;
         };
+        /** RetentionPolicy */
+        RetentionPolicy: {
+            /** Days */
+            days: number;
+            /** Version */
+            version: number;
+        };
         /** ReviewDecision */
         ReviewDecision: {
             /**
@@ -2585,6 +2617,59 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_policy_api_admin_evidence_retention_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicy"];
+                };
+            };
+        };
+    };
+    update_policy_api_admin_evidence_retention_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionPolicy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicy"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_invitations_api_admin_invitations_get: {
         parameters: {
             query?: never;

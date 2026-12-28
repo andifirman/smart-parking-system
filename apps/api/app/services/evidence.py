@@ -9,16 +9,34 @@ import re
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import event, select, text
+from sqlalchemy import event, select, text, union_all
 from sqlalchemy.orm import Session
 
 from apps.api.app.models.plate_attempt import CaptureEvidence, PlateAttempt
+from apps.api.app.models.visit import ParkingVisit, ParkingCheckout, VisitEvent
 from apps.api.app.schemas.operations import EvidenceImages, EvidencePreview
 from apps.api.app.schemas.responses import AnprResult
 from parking_vision.recognition.plates import normalize_plate_text
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
+
+
+# Both review access and retention must follow every saved use of a frame.
+visit_links = union_all(
+    select(ParkingVisit.id.label("visit_id"), ParkingVisit.attempt_id),
+    select(VisitEvent.visit_id, VisitEvent.exit_attempt_id).where(
+        VisitEvent.exit_attempt_id.is_not(None)
+    ),
+    *(
+        select(ParkingCheckout.visit_id, column).where(column.is_not(None))
+        for column in (
+            ParkingCheckout.exit_attempt_id,
+            ParkingCheckout.cash_attempt_id,
+            ParkingCheckout.cash_report_attempt_id,
+        )
+    ),
+).subquery()
 
 
 def directory() -> Path:
@@ -69,7 +87,7 @@ def _store(row: CaptureEvidence, images: EvidenceImages):
 
 
 def _load(row: CaptureEvidence) -> EvidenceImages | None:
-    if row.checksum is None:
+    if row.expired_at or row.checksum is None:
         return None
     try:
         path = directory() / f"{row.id.hex}.evidence"
@@ -167,7 +185,10 @@ def preview(db: Session, attempt: PlateAttempt) -> EvidencePreview:
         if not attempt.reads
         else "No saved image for this read."
     )
+    expired_at = row.expired_at if row else None
     return EvidencePreview(
+        status="EXPIRED" if expired_at else "AVAILABLE" if images else "MISSING",
+        expired_at=expired_at,
         direction=attempt.direction,
         plate=attempt.plate,
         source=attempt.source,
@@ -185,8 +206,10 @@ def reconcile(db: Session, *, remove_orphans: bool):
     live = set()
     missing = 0
     for row in db.scalars(select(CaptureEvidence).with_for_update()):
-        if row.checksum:
+        if row.checksum and not row.deleted_at:
             live.add(f"{row.id.hex}.evidence")
+        if row.expired_at:
+            continue
         if _load(row) is None:
             missing += 1
     orphans = 0

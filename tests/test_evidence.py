@@ -148,9 +148,7 @@ def test_disk_full_does_not_lose_the_read(admin_client, attempt, database, monke
         assert row.missing_reason == saved["storage_warning"] and row.checksum is None
 
 
-def test_reconciliation_preserves_completed_visit_and_receipt(
-    admin_client, database, monkeypatch
-):
+def completed_photos(admin_client, monkeypatch):
     client = admin_client
     prepare(client)
     monkeypatch.setattr(main, "get_anpr_service", FakeRecognition)
@@ -195,6 +193,14 @@ def test_reconciliation_preserves_completed_visit_and_receipt(
         result.raise_for_status()
         target["expected_version"] += 1
     assert client.get(review).json()["photo_attempts"] == [entry["id"], exit_read["id"]]
+    return visit, photo, paid, exit_read
+
+
+def test_reconciliation_preserves_completed_visit_and_receipt(
+    admin_client, database, monkeypatch
+):
+    client = admin_client
+    visit, photo, paid, exit_read = completed_photos(client, monkeypatch)
     original = client.get(photo).json()
     assert original["direction"] == "exit" and original["images"]
     root = evidence.directory()

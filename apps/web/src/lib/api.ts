@@ -200,3 +200,4 @@ export type ReviewDetail = components["schemas"]["ReviewDetail"];
 export type ReviewResult = components["schemas"]["ReviewResult"];
 
 export type EvidencePreview = components["schemas"]["EvidencePreview"];
+export type RetentionPolicy = components["schemas"]["RetentionPolicy"];

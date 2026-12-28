@@ -564,6 +564,32 @@ writes. Verify the database and directory belong together before adding
 `--remove-orphans` to delete abandoned staged files and unreferenced bundles.
 This command has no age-based deletion policy.
 
+### Automatic photo retention
+
+Run `uv run alembic upgrade head` for migration `72bd5edc417a`. An admin
+can open **Parking operations → Visit queue → Photo retention** and save a
+period of 1–36,500 days. The default is 30 days. Changes apply to existing
+photos on the next cleanup. Each change records the admin, version and time.
+
+The API runs cleanup at startup and hourly. A day is 24 hours. The cutoff
+includes the exact anniversary of the recorded departure or cancellation.
+For a standalone exception, count from the recorded correction, recheck
+or dismissal. For a denied entry, count from denial. A read without an
+explicit resolution or terminal visit has no expiry date. Where a photo is
+shared, the latest applicable time wins. Any open visit, unresolved read,
+duplicate dispute or admin hold keeps the linked photo protected.
+
+To protect photos after completion or cancellation, open **Parking history**
+and use **Review evidence → Escalate to admin**. The visit appears in
+**Exceptions**. Releasing the hold resumes the original schedule immediately.
+If cleanup won a race with the hold, refresh the review to see what remains.
+
+**Expired** means the database committed the decision and will retry any
+failed file deletion on the next pass. Extending the period cannot undo it.
+**Missing** means an expected image is unavailable. Use reconciliation after
+restoring missing files. Neither status removes OCR, payments, passage events
+or review history. Apply the same policy to backup storage separately.
+
 ## Inspection camera and Arduino trigger
 
 The workspace opens on the **Camera** tab in **Entry** mode. Choose **Entry** or

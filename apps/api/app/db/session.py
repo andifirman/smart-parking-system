@@ -19,3 +19,8 @@ def get_db():
 def account_write_lock(db: Session):
     # Serialize staff mutations across workers, including last-admin checks.
     db.execute(text("SELECT pg_advisory_xact_lock(73210951)"))
+
+
+def retention_read_lock(db: Session):
+    # A cleanup decision must see either side of a hold, correction or policy change.
+    db.execute(text("SELECT pg_advisory_xact_lock_shared(73210953)"))

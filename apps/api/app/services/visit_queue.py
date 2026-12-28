@@ -29,7 +29,7 @@ def list_visits(db: Session, view: VisitView, offset: int, limit: int) -> VisitQ
         "inside": inside,
         "checkout": state == VisitState.CHECKOUT_PENDING,
         "departure": state == VisitState.AWAITING_DEPARTURE,
-        "exceptions": state.in_(OPEN_STATES),
+        "exceptions": True,
         "reviewed": False,
         "history": state.not_in(OPEN_STATES),
     }
@@ -194,11 +194,11 @@ def _visit_issue(inside):
     checkout = ParkingCheckout
     receipt = ParkingSettlement
     return case(
-        (state.not_in(OPEN_STATES), None),
         (
             latest_outcome(ReviewEvent.visit_id == ParkingVisit.id) == "escalated",
             "escalated",
         ),
+        (state.not_in(OPEN_STATES), None),
         (
             or_(
                 Vehicle.plate != ParkingVisit.plate,

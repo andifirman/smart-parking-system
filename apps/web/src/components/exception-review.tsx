@@ -78,6 +78,7 @@ export function ExceptionReview({
   const photo =
     selectedPhoto && photos.includes(selectedPhoto) ? selectedPhoto : photos[0];
   const canResume = lane.canResume(row);
+  const terminal = detail && ["CANCELLED", "COMPLETED"].includes(detail.state);
   const canExit =
     detail &&
     ["CHECKOUT_PENDING", "AWAITING_DEPARTURE"].includes(detail.state) &&
@@ -257,11 +258,19 @@ export function ExceptionReview({
                       </fieldset>
                       {action && (
                         <>
+                          {terminal && action === "escalate" && (
+                            <p>
+                              Protect retained photos from cleanup until an
+                              admin releases the hold.
+                            </p>
+                          )}
                           {action === "release" && (
                             <p>
                               {row.scope === "attempt"
                                 ? "Close only this read. The existing visit stays unchanged."
-                                : "Remove the hold and repeat normal checks. The visit stays open."}
+                                : terminal
+                                  ? "Resume photo cleanup. Overdue photos may expire on the next run."
+                                  : "Remove the hold and repeat normal checks. The visit stays open."}
                             </p>
                           )}
                           {action === "recover" && (

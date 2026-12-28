@@ -10,6 +10,7 @@ from threading import Lock
 from typing import TYPE_CHECKING
 from uuid import UUID
 
+from anyio import create_task_group
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
@@ -29,6 +30,8 @@ from apps.api.app.routers.pricing import router as pricing_router
 from apps.api.app.routers.memberships import router as memberships_router
 from apps.api.app.routers.visits import router as visits_router
 from apps.api.app.routers.reviews import router as reviews_router
+from apps.api.app.routers.retention import router as retention_router
+from apps.api.app.services.retention import schedule
 from apps.api.app.schemas.auth import Liveness
 from apps.api.app.schemas.operations import (
     MAX_READS,
@@ -84,12 +87,18 @@ def get_sensor_service() -> SensorService:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings = get_settings()
-    with Session(engine_for(settings.database_url)) as db:
+    engine = engine_for(settings.database_url)
+    with Session(engine) as db:
         db.execute(select(User.id).limit(0))
     sensor = get_sensor_service()
     sensor.start()
     try:
-        yield
+        async with create_task_group() as workers:
+            workers.start_soon(schedule, engine)
+            try:
+                yield
+            finally:
+                workers.cancel_scope.cancel()
     finally:
         sensor.stop()
 
@@ -104,6 +113,7 @@ app.include_router(pricing_router)
 app.include_router(memberships_router)
 app.include_router(visits_router)
 app.include_router(reviews_router)
+app.include_router(retention_router)
 
 
 @app.middleware("http")

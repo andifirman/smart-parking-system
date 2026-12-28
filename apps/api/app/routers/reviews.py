@@ -4,16 +4,15 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from apps.api.app.core.security import Identity, current_identity
-from apps.api.app.db.session import get_db
+from apps.api.app.db.session import get_db, retention_read_lock
 from apps.api.app.models.auth import User
-from apps.api.app.models.plate_attempt import PlateAttempt
+from apps.api.app.models.plate_attempt import PlateAttempt, CaptureEvidence
 from apps.api.app.models.visit import (
     OPEN_STATES,
-    ParkingCheckout,
     ParkingVisit,
     ReviewEvent,
     VisitEvent,
@@ -54,28 +53,29 @@ def _photo_attempts(db: Session, subject: ParkingVisit | PlateAttempt) -> list[U
     if isinstance(subject, PlateAttempt):
         return [subject.id]
     # Never infer an image association from plate text or a client-supplied path.
-    ids = [subject.attempt_id]
-    ids.extend(
-        db.scalars(
-            select(VisitEvent.exit_attempt_id)
-            .where(
-                VisitEvent.visit_id == subject.id,
-                VisitEvent.exit_attempt_id.is_not(None),
-            )
-            .order_by(VisitEvent.version)
+    links = photos.visit_links.c
+    ids = db.scalars(
+        select(links.attempt_id)
+        .where(links.visit_id == subject.id)
+        .distinct()
+        .order_by(links.attempt_id)
+    )
+    return list(dict.fromkeys([subject.attempt_id, *ids]))
+
+
+def _retained(db, subject):
+    origins = select(
+        func.coalesce(PlateAttempt.capture_origin_id, PlateAttempt.id)
+    ).where(PlateAttempt.id.in_(_photo_attempts(db, subject)))
+    return db.scalar(
+        select(func.count())
+        .select_from(CaptureEvidence)
+        .where(
+            CaptureEvidence.attempt_id.in_(origins),
+            CaptureEvidence.expired_at.is_(None),
+            CaptureEvidence.checksum.is_not(None),
         )
     )
-    for checkout in db.scalars(
-        select(ParkingCheckout).where(ParkingCheckout.visit_id == subject.id)
-    ):
-        for key in (
-            checkout.exit_attempt_id,
-            checkout.cash_attempt_id,
-            checkout.cash_report_attempt_id,
-        ):
-            if key:
-                ids.append(key)
-    return list(dict.fromkeys(ids))
 
 
 def _detail(
@@ -91,6 +91,7 @@ def _detail(
     held = last and last.outcome == "escalated"
     actions = []
     saved_terms = None
+    retained = 0
     if isinstance(subject, PlateAttempt):
         attempt = subject
         state = attempt.status
@@ -124,7 +125,9 @@ def _detail(
             else subject.id
         )
         instant = event.occurred_at if event else None
-        if state in OPEN_STATES:
+        if state not in OPEN_STATES:
+            retained = _retained(db, subject)
+        if state in OPEN_STATES or retained:
             actions = ["escalate"]
         if state == VisitState.PENDING_ENTRY:
             observed = entry_service.latest_observation(db, subject.id)
@@ -145,7 +148,7 @@ def _detail(
     if held:
         actions = ["release"] if actor.role == "admin" else []
     return ReviewDetail(
-        revision=f"{last.id if last else 0}/{state}/{evidence_id}/{instant}",
+        revision=f"{last.id if last else 0}/{state}/{evidence_id}/{instant}/{retained}",
         plate=subject.plate,
         state=state,
         evidence=evidence,
@@ -214,6 +217,8 @@ def decide(
     db: Session = Depends(get_db),
 ) -> ReviewResult:
     actor = identity.user
+    if scope == "visit":
+        retention_read_lock(db)
     if body.action == "release" and actor.role != "admin":
         raise HTTPException(403, "Admin review required.")
     if body.action == "recover":

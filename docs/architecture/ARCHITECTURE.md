@@ -353,11 +353,16 @@ unique references, track missing or incomplete writes, and reconcile unreference
 files. Record capture or storage failure without erasing passage or payment facts.
 Alert staff on storage pressure and require review when evidence is insufficient.
 
-Run retention on the server using the admin setting (default 30 days). Serialize
-cleanup eligibility against new holds. Recheck terminal time and unresolved
-cases before deletion. Retry failed deletions and expose missing versus expired
-evidence distinctly. Preserve audit and financial records. Define the retention
-anchor for standalone exceptions before enabling cleanup for them.
+The API runs retention at startup and hourly. The latest admin policy version
+defaults to 30 days when no changes exist. Calculate elapsed days from the
+terminal visit event or, for standalone cases, the audited correction, recheck,
+dismissal or denial. Keep the latest applicable anchor across shared captures.
+Unresolved cases and open visits block expiry. Lane decisions, holds and policy
+updates share a PostgreSQL advisory lock. Cleanup takes its exclusive form and
+rechecks eligibility, then commits `expired_at` before unlinking files.
+A failed unlink remains eligible for retry until `deleted_at` is recorded.
+Reconciliation cannot restore access to an expired photo. Missing files
+remain distinguishable. See [operator instructions](../../README.md#automatic-photo-retention).
 
 ## Physical integration and safety
 
