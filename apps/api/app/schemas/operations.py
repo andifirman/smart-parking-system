@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from apps.api.app.schemas.responses import AnprResult
 from apps.api.app.schemas.vehicle import Plate, VehicleInput, VehicleUpdate
-from apps.api.app.schemas.visit import VisitPublic
+from apps.api.app.schemas.visit import EntrySnapshot, VisitPublic
 
 Direction = Literal["entry", "exit"]
 MAX_READS = 3
@@ -223,3 +223,57 @@ class ExitResult(BaseModel):
     cash_status: Literal["reserved", "reported"] | None = None
     cash_reference: UUID | None = None
     receipt: ParkingReceipt | None = None
+
+
+ReviewAction = Literal["escalate", "release", "correct", "recover", "no_entry"]
+
+
+class ReviewDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: ReviewAction
+    revision: Annotated[str, Field(min_length=1, max_length=200)]
+    reason: Annotated[str, Field(min_length=1, max_length=500)]
+    verified: Annotated[bool, Field(strict=True)] = False
+    plate: Plate | None = None
+    clean_reason = field_validator("reason")(VehicleUpdate.clean_reason.__func__)
+
+    @model_validator(mode="after")
+    def validate_decision(self):
+        if not self.reason:
+            raise ValueError("Record a reason for review.")
+        if self.action != "escalate" and not self.verified:
+            raise ValueError("Check the physical vehicle and evidence first.")
+        if self.action == "correct":
+            self.plate = VehicleInput.clean_plate(self.plate)
+        elif self.plate is not None:
+            raise ValueError("Only identification can change the plate.")
+        return self
+
+
+class ReviewRecord(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    actor_name: str
+    recorded_at: datetime
+    reason: str
+    before: str
+    after: str
+    evidence_id: UUID
+    outcome: str
+
+
+class ReviewDetail(BaseModel):
+    revision: str
+    plate: str | None
+    state: str
+    attempt: AttemptPublic | None
+    evidence_id: UUID
+    evidence_time: datetime | None
+    evidence: str
+    saved_terms: EntrySnapshot | None
+    actions: list[ReviewAction]
+    history: list[ReviewRecord]
+
+
+class ReviewResult(BaseModel):
+    record: ReviewRecord
+    corrected: AttemptPublic | None = None

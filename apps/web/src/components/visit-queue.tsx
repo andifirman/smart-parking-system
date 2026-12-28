@@ -1,5 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import {
+  ExceptionReview,
+  type LaneReview,
+} from "@/components/exception-review";
 import { RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +25,7 @@ const views = {
   checkout: "Pending checkout",
   departure: "Awaiting departure",
   exceptions: "Exceptions",
+  reviewed: "Reviewed reads",
   history: "Parking history",
 };
 
@@ -32,11 +37,19 @@ const states = {
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
   HELD: "Exit held",
+  READY: "Read on hold",
+  REVIEWED: "Reviewed read",
+  VERIFIED: "Read on hold",
   RETRY: "Read uncertain",
   REVIEW: "Plate review",
 };
 
 const issues = {
+  duplicate_entry:
+    "Duplicate entry. Check the open visit before admitting this vehicle.",
+  unmatched_exit:
+    "Unmatched exit. Verify the plate, check entry evidence or escalate.",
+  escalated: "On hold for admin review.",
   identity: "Verify the physical plate and evidence. Hold if uncertain.",
   history: "Ask an admin to review the visit records before proceeding.",
   entry_timeout: "Entry timed out. Verify whether the vehicle crossed.",
@@ -69,12 +82,14 @@ function nextStep(row: VisitSummary) {
         : "Verify the receipt, vehicle and lane in Exit. Do not charge again.";
     case "CANCELLED":
       return "Entry cancelled. No parking charge.";
+    case "REVIEWED":
+      return "See review history for the recorded decision.";
     case "COMPLETED":
       return "Departure confirmed.";
   }
 }
 
-function QueueRow({ row }: { row: VisitSummary }) {
+function QueueRow({ row, review }: { row: VisitSummary; review: () => void }) {
   return (
     <li className="grid gap-2 px-4 py-4 text-sm sm:grid-cols-2 xl:grid-cols-[1fr_1.3fr_1.1fr_1.5fr] xl:gap-5">
       <div>
@@ -89,6 +104,15 @@ function QueueRow({ row }: { row: VisitSummary }) {
         <p className="mt-1 text-xs text-muted-foreground">
           {row.lane} · #{row.id.slice(0, 8)}
         </p>
+        <Button
+          variant="link"
+          size="sm"
+          className="px-0"
+          aria-label={`Review ${row.plate ?? "unidentified vehicle"} ${row.id.slice(0, 8)}`}
+          onClick={review}
+        >
+          Review evidence
+        </Button>
       </div>
       <div className="text-xs leading-5 text-muted-foreground">
         {row.entered_at && <p>In · {formatJakartaTime(row.entered_at)}</p>}
@@ -100,8 +124,14 @@ function QueueRow({ row }: { row: VisitSummary }) {
           )}
         {row.plate && (
           <p>
-            Entry · {row.entry_source ?? "Source unavailable"}
-            {row.exit_source && " / Exit · " + row.exit_source}
+            {row.scope === "attempt" && row.exit_source ? (
+              "Exit · " + row.exit_source
+            ) : (
+              <>
+                Entry · {row.entry_source ?? "Source unavailable"}
+                {row.exit_source && " / Exit · " + row.exit_source}
+              </>
+            )}
           </p>
         )}
       </div>
@@ -131,7 +161,8 @@ function QueueRow({ row }: { row: VisitSummary }) {
 
 const limit = 20;
 
-export function OperatorQueue() {
+export function OperatorQueue({ lane }: { lane: LaneReview }) {
+  const [selected, setSelected] = useState<VisitSummary>();
   const [view, setView] = useState("open");
   const [offset, setOffset] = useState(0);
   const queue = useQuery({
@@ -221,7 +252,11 @@ export function OperatorQueue() {
         (data.items.length ? (
           <ul className="divide-y">
             {data.items.map((row) => (
-              <QueueRow row={row} key={row.id} />
+              <QueueRow
+                row={row}
+                key={row.scope + row.id}
+                review={() => setSelected(row)}
+              />
             ))}
           </ul>
         ) : (
@@ -247,6 +282,13 @@ export function OperatorQueue() {
             Next
           </Button>
         </div>
+      )}
+      {selected && (
+        <ExceptionReview
+          row={selected}
+          lane={lane}
+          close={() => setSelected(undefined)}
+        />
       )}
     </section>
   );

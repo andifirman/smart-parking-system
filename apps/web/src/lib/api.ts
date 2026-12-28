@@ -194,3 +194,7 @@ export function analyzeImage(
 export function simulateVehicle(): Promise<SensorStatus> {
   return request("/api/sensor/simulate", { method: "POST" });
 }
+
+export type ReviewDecision = components["schemas"]["ReviewDecision"];
+export type ReviewDetail = components["schemas"]["ReviewDetail"];
+export type ReviewResult = components["schemas"]["ReviewResult"];

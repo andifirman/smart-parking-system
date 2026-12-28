@@ -1273,3 +1273,164 @@ test("queue discards private rows on service failure, session loss and staff cha
   await expect(queue).toContainText("No records");
   await expect(page.getByText(queueRow.plate)).toHaveCount(0);
 });
+
+test("an unmatched exit can be corrected from evidence without issuing a payment or opening", async ({
+  page,
+}) => {
+  const oldPlate = "B1497LK";
+  const plate = "B1497LA";
+  const original = {
+    id: "old-read",
+    direction: "exit",
+    lane: "exit-1",
+    plate: oldPlate,
+    source: "MANUAL",
+    reads: [],
+    status: "VERIFIED",
+  };
+  const corrected = { ...original, id: "new-read", plate };
+  let committed = false;
+  await page.route("**/api/operations/*/review", (route) =>
+    route.fulfill({
+      json: {
+        ...original,
+        id: new URL(route.request().url()).pathname.split("/")[3],
+      },
+    }),
+  );
+  let id = "";
+  await page.route("**/api/operations/*/exit", (route) => {
+    const attempt = new URL(route.request().url()).pathname.split("/")[3];
+    if (!committed) {
+      id = attempt;
+      return route.fulfill({ json: { action: "unmatched" } });
+    }
+    expect(attempt).toBe("new-read");
+    expect(route.request().postDataJSON().plate).toBe(plate);
+    return route.fulfill({ json: { action: "checkout" } });
+  });
+  await page.route("**/api/visits?*", (route) =>
+    route.fulfill({
+      json: {
+        pending_entry: 0,
+        inside: 1,
+        has_more: false,
+        items:
+          id && !committed
+            ? [
+                {
+                  ...original,
+                  id,
+                  scope: "attempt",
+                  state: "VERIFIED",
+                  issue: "unmatched_exit",
+                },
+              ]
+            : [],
+      },
+    }),
+  );
+  await page.route("**/api/reviews/attempt/*", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({
+        json: {
+          revision: "rev",
+          evidence: "Plate read",
+          evidence_id: id,
+          attempt: original,
+          actions: ["correct", "escalate"],
+          history: [],
+          state: "VERIFIED",
+        },
+      });
+    expect(route.request().headers()["x-csrf-token"]).toBe(
+      authSession.csrf_token,
+    );
+    expect(route.request().postDataJSON()).toEqual({
+      revision: "rev",
+      action: "correct",
+      reason: "Checked on vehicle",
+      verified: true,
+      plate,
+    });
+    committed = true;
+    return route.fulfill({
+      json: {
+        record: { outcome: "corrected", before: oldPlate, after: plate },
+        corrected,
+      },
+    });
+  });
+  await page.goto("/operations");
+  await page.getByRole("radio", { name: "Exit" }).click();
+  await input(page, "Exit").fill(oldPlate);
+  await button(page, "Verify plate").click();
+  await button(page, "Find open visit").click();
+  await page.getByRole("button", { name: /Review B1497LK/ }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Verify a corrected plate" }).check();
+  await dialog.getByLabel("Physical plate").fill(plate);
+  await dialog.getByLabel("Reason and evidence").fill("Checked on vehicle");
+  await expect(button(page, "Save review")).toBeDisabled();
+  await dialog.getByRole("checkbox").press("Space");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await button(page, "Save review").click();
+  await button(page, "Continue with " + plate).click();
+  await expect(page.getByText(plate, { exact: true })).toBeVisible();
+  await button(page, "Find open visit").click();
+  await expect(page.getByText("Checkout review")).toBeVisible();
+});
+
+test("an operator sees a persisted admin hold and cannot replace the current lane draft", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/session", (route) =>
+    route.fulfill({
+      json: { ...authSession, user: { ...authSession.user, role: "operator" } },
+    }),
+  );
+  await page.route("**/api/visits?*", (route) =>
+    route.fulfill({
+      json: {
+        inside: 1,
+        pending_entry: 0,
+        has_more: false,
+        items: [{ ...queueRow, scope: "visit", issue: "escalated" }],
+      },
+    }),
+  );
+  await page.route("**/api/reviews/visit/*", (route) =>
+    route.fulfill({
+      json: {
+        state: "AWAITING_DEPARTURE",
+        revision: "rev",
+        evidence_id: "timeout",
+        evidence: "exit_timeout",
+        actions: [],
+        history: [
+          {
+            outcome: "escalated",
+            reason: "Lane blocked",
+            actor_name: "Ayu",
+            recorded_at: queueRow.updated_at,
+            before: "AWAITING_DEPARTURE",
+            after: "ADMIN_HOLD",
+            evidence_id: "timeout",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/operations");
+  await input(page).fill("D155AA");
+  await page.getByRole("button", { name: /Review D141AA/ }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toContainText("Lane blocked");
+  await expect(sheet).toContainText("On hold for admin review");
+  await expect(sheet.getByRole("radio")).toHaveCount(0);
+  await expect(button(page, "Verify in Exit")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(input(page)).toHaveValue("D155AA");
+});

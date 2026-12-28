@@ -388,6 +388,22 @@ elapsed timeout cannot prove passage or safe closure.
 
 ## Deployment and recovery
 
+Staff inspect retained evidence at `GET /api/reviews/{scope}/{subject_id}`.
+The scope identifies a visit or an independent plate attempt. Posting a
+decision to the same resource locks the subject, checks the current revision
+and role, and appends the actor, time, evidence reference, reason, before/after
+values and outcome to `parking_reviews`. A hold blocks further changes to
+that subject until an admin reviews it. Closing a duplicate read leaves the
+earlier visit intact. Correction requires fresh validation under the
+reviewer's identity.
+
+Entry recovery replays a definitive stored observation through the visit
+service with the original observer, timestamp and terms. The review event
+records the staff member who applied it in the same transaction. A timeout
+without a definitive outcome supports verified non-entry or escalation.
+There is no API to supply an invented crossing, authorize a barrier during
+recovery, or edit a completed payment.
+
 Keep staff authentication, application assets, inference, pricing, membership,
 visits and storage available on the local network. Preserve invitation-only
 roles, session revocation, configured origin and CSRF checks from
@@ -430,7 +446,7 @@ describe observable outcomes. These stages order dependencies, not completed wor
 | 2. Entry | Identification, authorization and simulated passage are implemented. | Simulate admission, reversal, conflicts, entry-time terms and delayed confirmation. Verify registration, audit and selected evidence. |
 | 3. Checkout | Exit matching, frozen bills and verified unpaid cancellation are implemented. | Verify frozen totals, price changes, membership boundaries, cancellation and re-checkout from original entry. |
 | 4. Settlement and departure | Parking receipts, cash reconciliation and simulated departure are implemented. | Race cash submission with cancellation, lose responses, replay Rp0 and confirm passage after a barrier fault or timeout. |
-| 5. Recovery | Unresolved cases and operator intervention | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |
+| 5. Recovery | Audited exception review, admin holds and recovery from saved entry observations are implemented. | Exercise supported recovery, admin escalation, role denials, restart reconciliation and audited manual decisions. |
 | 6. Evidence | Private retention and cleanup | Race expiry with holds, deny unauthorized reads and recover from file failures. |
 | 7. Software MVP | End-to-end verification | Pass AC-01–20 and RC-01–15 with simulated hardware. Check session cleanup and accessibility. Keep baseline regression checks green. |
 | 8. Hardware pilot | No validated physical passage or control | Exercise real cameras, timing, two sensors per lane, position feedback, reversal, obstruction, stale commands, power failure and emergency release in a controlled setting. Obtain site safety sign-off before live operation. |

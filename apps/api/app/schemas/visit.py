@@ -143,13 +143,23 @@ class VisitPublic(BaseModel):
 
 
 VisitView = Literal[
-    "open", "pending", "inside", "checkout", "departure", "exceptions", "history"
+    "open",
+    "pending",
+    "inside",
+    "checkout",
+    "departure",
+    "exceptions",
+    "reviewed",
+    "history",
 ]
 
 
 class VisitSummary(BaseModel):
     id: UUID
-    state: VisitState | Literal["HELD", "REVIEW", "RETRY"]
+    scope: Literal["visit", "attempt"]
+    state: (
+        VisitState | Literal["HELD", "REVIEW", "RETRY", "VERIFIED", "READY", "REVIEWED"]
+    )
     plate: str | None
     lane: str
     entry_source: str | None
@@ -162,6 +172,9 @@ class VisitSummary(BaseModel):
     settled_at: datetime | None
     issue: (
         Literal[
+            "duplicate_entry",
+            "unmatched_exit",
+            "escalated",
             "identity",
             "history",
             "entry_timeout",

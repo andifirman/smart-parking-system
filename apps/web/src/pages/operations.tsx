@@ -59,7 +59,7 @@ export function OperationsPage() {
   const sensor = useQuery(sensorOptions);
   const health = useQuery(healthOptions);
   const [direction, setDirection] = useState<CaptureDirection>("entry");
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState<string>(() => crypto.randomUUID());
   const [attempt, setAttempt] = useState<PlateAttempt>();
   const [exit, setExit] = useState<ExitResult & { authorized?: boolean }>();
   const [exitRetry, setExitRetry] = useState<ExitAction>();
@@ -623,7 +623,42 @@ export function OperationsPage() {
             </p>
           </aside>
         </div>
-        <OperatorQueue />
+        <OperatorQueue
+          lane={{
+            canResume: (row) =>
+              !pending &&
+              !arrival &&
+              !exitRetry &&
+              !trigger.armed &&
+              !trigger.arming &&
+              (!locked ||
+                (row.scope === "attempt" &&
+                  row.id === id &&
+                  (!editing || !!resolved) &&
+                  !entry &&
+                  !exit?.checkout)),
+            resume: (corrected) => {
+              if (active.current) return;
+              reset();
+              setDirection(corrected?.direction ?? "exit");
+              if (corrected) {
+                setId(corrected.id);
+                setAttempt(corrected);
+              }
+              document.getElementById("main-content")?.focus();
+            },
+            onDecision: (row, result) => {
+              if (
+                (row.scope === "visit" && row.id === entry?.visit_id) ||
+                (result.record.outcome === "escalated" &&
+                  (row.scope === "attempt"
+                    ? row.id === id
+                    : row.id === exit?.visit?.id))
+              )
+                reset();
+            },
+          }}
+        />
       </main>
     </div>
   );

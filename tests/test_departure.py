@@ -142,6 +142,13 @@ def test_paid_fault_retry_timeout_passage_and_reentry(
         ]
         assert str(events[-1].exit_attempt_id) == url.split("/")[3]
         assert events[-1].actor_id == database[1]
+    with pytest.raises(DBAPIError, match="exception reviews"):
+        command.downgrade(Config("alembic.ini"), "98af3126ad07")
+
+
+def test_downgrade_protects_departure_evidence_without_reviews(admin_client, clock):
+    url, target, _ = paid_exit(admin_client, clock)
+    admin_client.post(url, json=event(target, "opened")).raise_for_status()
     with pytest.raises(DBAPIError, match="exit evidence"):
         command.downgrade(Config("alembic.ini"), "54d8256bf423")
 

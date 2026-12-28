@@ -22,5 +22,6 @@ from apps.api.app.models.visit import (
     ParkingSettlement as ParkingSettlement,
     ParkingVisit as ParkingVisit,
     VisitEvent as VisitEvent,
+    ReviewEvent as ReviewEvent,
 )
 from apps.api.app.models.plate_attempt import PlateAttempt as PlateAttempt

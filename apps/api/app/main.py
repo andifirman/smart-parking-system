@@ -28,6 +28,7 @@ from apps.api.app.routers.vehicles import router as vehicles_router
 from apps.api.app.routers.pricing import router as pricing_router
 from apps.api.app.routers.memberships import router as memberships_router
 from apps.api.app.routers.visits import router as visits_router
+from apps.api.app.routers.reviews import router as reviews_router
 from apps.api.app.schemas.auth import Liveness
 from apps.api.app.schemas.operations import (
     MAX_READS,
@@ -101,6 +102,7 @@ app.include_router(vehicles_router)
 app.include_router(pricing_router)
 app.include_router(memberships_router)
 app.include_router(visits_router)
+app.include_router(reviews_router)
 
 
 @app.middleware("http")
@@ -239,7 +241,7 @@ def verify_vehicle(
     identity: Identity = Depends(current_identity),
     db: Session = Depends(get_db),
 ) -> AttemptPublic:
-    attempt = review_plate(db, attempt_id, identity.user.id, body)
+    attempt = review_plate(db, attempt_id, identity.user, body)
     response = AttemptPublic.model_validate(attempt)
     db.commit()
     return response

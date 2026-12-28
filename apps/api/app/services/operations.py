@@ -45,6 +45,8 @@ from apps.api.app.schemas.visit import (
     SettlementCommand,
 )
 from apps.api.app.services.auth_service import now
+from apps.api.app.services.review_log import check_hold, record_review
+from apps.api.app.services.vehicle_service import lock_plate
 from apps.api.app.services.entry_service import public_visit
 from apps.api.app.services.visit_service import (
     TRANSITIONS,
@@ -107,6 +109,8 @@ def record_capture(
     result: AnprResult,
 ) -> PlateAttempt:
     attempt = _attempt(db, attempt_id, actor_id, direction, expected_reads)
+    if attempt.status:
+        check_hold(db, attempt)
     if attempt.status and (attempt.status != "RETRY" or not same_vehicle):
         raise HTTPException(
             409, "Retry only while the same vehicle is present and awaiting a read."
@@ -133,9 +137,11 @@ def record_capture(
 
 
 def review_plate(
-    db: Session, attempt_id: UUID, actor_id: UUID, body: PlateReview
+    db: Session, attempt_id: UUID, actor: User, body: PlateReview
 ) -> PlateAttempt:
-    attempt = _attempt(db, attempt_id, actor_id, body.direction, body.expected_reads)
+    attempt = _attempt(db, attempt_id, actor.id, body.direction, body.expected_reads)
+    previous = check_hold(db, attempt) if attempt.status else None
+    original = attempt.plate
     if attempt.status in ("VERIFIED", "DENIED", "HELD"):
         if attempt.plate != body.plate:
             raise HTTPException(409, "This review has already been resolved.")
@@ -177,6 +183,17 @@ def review_plate(
         attempt.source = (
             "MANUAL" if not texts else "ANPR" if body.plate in texts else "CORRECTED"
         )
+    if previous in ("unmatched_exit", "duplicate_entry") and original != attempt.plate:
+        record_review(
+            db,
+            attempt,
+            actor,
+            "rechecked",
+            "Operator reviewed the original plate read.",
+            original,
+            attempt.plate or attempt.status,
+            attempt.id,
+        )
     return attempt
 
 
@@ -197,6 +214,7 @@ def _verified_attempt(
             f"Review the {body.direction} lane and verify the current plate before continuing.",
         )
 
+    check_hold(db, attempt)
     return attempt
 
 
@@ -206,6 +224,36 @@ def authorize_entry(
     attempt = _verified_attempt(db, attempt_id, actor, body)
     # Reuse the original server time so the command fingerprint is stable on retry.
     previous = db.get(VisitEvent, body.request_id)
+    if not previous:
+        lock_reference(db, body.request_id)
+        lock_plate(db, attempt.plate)
+        conflict = db.scalar(
+            select(ParkingVisit)
+            .outerjoin(Vehicle, Vehicle.id == ParkingVisit.vehicle_id)
+            .where(
+                ParkingVisit.state.in_(OPEN_STATES),
+                ParkingVisit.attempt_id != attempt.id,
+                or_(
+                    ParkingVisit.plate == attempt.plate, Vehicle.plate == attempt.plate
+                ),
+            )
+        )
+        if conflict:
+            if check_hold(db, attempt) != "duplicate_entry":
+                record_review(
+                    db,
+                    attempt,
+                    actor,
+                    "duplicate_entry",
+                    "An open visit already reserves this vehicle.",
+                    attempt.plate,
+                    "HELD",
+                    conflict.id,
+                )
+                db.commit()
+            raise HTTPException(
+                409, "Review the existing parking visit before continuing."
+            )
     command = AuthorizeEntry(
         attempt_id=attempt.id,
         request_id=body.request_id,
@@ -215,6 +263,17 @@ def authorize_entry(
     )
     event = apply_command(db, command, actor)
     visit = db.get(ParkingVisit, event.visit_id)
+    if not previous and check_hold(db, attempt) == "duplicate_entry":
+        record_review(
+            db,
+            attempt,
+            actor,
+            "rechecked",
+            "Entry checks passed after the conflict cleared.",
+            "HELD",
+            visit.state,
+            visit.id,
+        )
     result = EntryResult(
         **body.model_dump(),
         attempt_id=visit.attempt_id,
@@ -233,7 +292,38 @@ def authorize_entry(
 def match_exit(
     db: Session, attempt_id: UUID, actor: User, body: ExitRequest
 ) -> ExitResult:
-    return _match_exit(db, _verified_attempt(db, attempt_id, actor, body))
+    attempt = _verified_attempt(db, attempt_id, actor, body)
+    result = _match_exit(db, attempt)
+    last = check_hold(db, attempt)
+    if result.action in ("unmatched", "ambiguous") and last != "unmatched_exit":
+        record_review(
+            db,
+            attempt,
+            actor,
+            "unmatched_exit",
+            "No unique open visit matches the exit read.",
+            attempt.plate,
+            "HELD",
+            attempt.id,
+        )
+        db.commit()
+    elif last == "unmatched_exit" and result.action in (
+        "checkout",
+        "resume_checkout",
+        "verify_settlement",
+    ):
+        record_review(
+            db,
+            attempt,
+            actor,
+            "rechecked",
+            "Verified a matching open visit.",
+            "HELD",
+            result.visit.state,
+            result.visit.id,
+        )
+        db.commit()
+    return result
 
 
 def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
@@ -286,6 +376,7 @@ def _match_exit(db: Session, attempt: PlateAttempt) -> ExitResult:
         )
     ):
         return ExitResult(action="ambiguous", **details)
+    check_hold(db, visit)
     if visit.state == VisitState.PENDING_ENTRY:
         return ExitResult(action="recover_entry", **details)
     if (
@@ -338,6 +429,7 @@ def _locked_exit(
     visit = db.get(ParkingVisit, body.visit_id, with_for_update=True)
     if not visit or visit.version != body.expected_version or not visit.vehicle_id:
         raise HTTPException(409, "Visit changed. Recheck the current visit.")
+    check_hold(db, visit)
     # Keep registration stable between matching and the visit write.
     db.get(Vehicle, visit.vehicle_id, with_for_update=True)
     match = _match_exit(db, attempt)

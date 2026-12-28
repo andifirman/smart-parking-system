@@ -245,3 +245,30 @@ class ParkingSettlement(Base):
     actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     actor_name: Mapped[str] = mapped_column(String(100))
     settled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReviewEvent(Base):
+    """Append-only exception decisions for either a visit or an independent read."""
+
+    __tablename__ = "parking_reviews"
+    __table_args__ = (
+        CheckConstraint(
+            "num_nonnulls(visit_id, attempt_id) = 1", name="one_review_subject"
+        ),
+        Index("ix_review_visit", "visit_id", "id"),
+        Index("ix_review_attempt", "attempt_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    visit_id: Mapped[UUID | None] = mapped_column(ForeignKey("parking_visits.id"))
+    attempt_id: Mapped[UUID | None] = mapped_column(ForeignKey("plate_attempts.id"))
+    evidence_id: Mapped[UUID]
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    actor_name: Mapped[str] = mapped_column(String(100))
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    reason: Mapped[str] = mapped_column(String(500))
+    before: Mapped[str] = mapped_column(String(40))
+    after: Mapped[str] = mapped_column(String(40))
+    outcome: Mapped[str] = mapped_column(String(32))

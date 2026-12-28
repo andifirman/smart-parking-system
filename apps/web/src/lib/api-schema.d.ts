@@ -650,6 +650,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reviews/{scope}/{subject_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Detail */
+        get: operations["review_detail_api_reviews__scope___subject_id__get"];
+        put?: never;
+        /** Decide */
+        post: operations["decide_api_reviews__scope___subject_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sensor/simulate": {
         parameters: {
             query?: never;
@@ -2147,6 +2165,77 @@ export interface components {
              */
             expires_at: string;
         };
+        /** ReviewDecision */
+        ReviewDecision: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "escalate" | "release" | "correct" | "recover" | "no_entry";
+            /** Plate */
+            plate?: string | null;
+            /** Reason */
+            reason: string;
+            /** Revision */
+            revision: string;
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+        };
+        /** ReviewDetail */
+        ReviewDetail: {
+            /** Actions */
+            actions: ("escalate" | "release" | "correct" | "recover" | "no_entry")[];
+            attempt: components["schemas"]["AttemptPublic"] | null;
+            /** Evidence */
+            evidence: string;
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /** Evidence Time */
+            evidence_time: string | null;
+            /** History */
+            history: components["schemas"]["ReviewRecord"][];
+            /** Plate */
+            plate: string | null;
+            /** Revision */
+            revision: string;
+            saved_terms: components["schemas"]["EntrySnapshot"] | null;
+            /** State */
+            state: string;
+        };
+        /** ReviewRecord */
+        ReviewRecord: {
+            /** Actor Name */
+            actor_name: string;
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /**
+             * Evidence Id
+             * Format: uuid
+             */
+            evidence_id: string;
+            /** Outcome */
+            outcome: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
+        /** ReviewResult */
+        ReviewResult: {
+            corrected?: components["schemas"]["AttemptPublic"] | null;
+            record: components["schemas"]["ReviewRecord"];
+        };
         /** SensorStatus */
         SensorStatus: {
             /** Connected */
@@ -2414,17 +2503,22 @@ export interface components {
              */
             id: string;
             /** Issue */
-            issue: ("identity" | "history" | "entry_timeout" | "entry_observed" | "cash_reserved" | "cash_reported" | "exit_fault" | "exit_timeout") | null;
+            issue: ("duplicate_entry" | "unmatched_exit" | "escalated" | "identity" | "history" | "entry_timeout" | "entry_observed" | "cash_reserved" | "cash_reported" | "exit_fault" | "exit_timeout") | null;
             /** Lane */
             lane: string;
             /** Plate */
             plate: string | null;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "visit" | "attempt";
             /** Settled At */
             settled_at: string | null;
             /** Settlement */
             settlement: ("CASH" | "NO_PAYMENT_REQUIRED") | null;
             /** State */
-            state: components["schemas"]["VisitState"] | ("HELD" | "REVIEW" | "RETRY");
+            state: components["schemas"]["VisitState"] | ("HELD" | "REVIEW" | "RETRY" | "VERIFIED" | "READY" | "REVIEWED");
             /** Updated At */
             updated_at: string | null;
         };
@@ -3804,6 +3898,74 @@ export interface operations {
             };
         };
     };
+    review_detail_api_reviews__scope___subject_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: "attempt" | "visit";
+                subject_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_reviews__scope___subject_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: "attempt" | "visit";
+                subject_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     simulate_sensor_api_sensor_simulate_post: {
         parameters: {
             query?: never;
@@ -4013,7 +4175,7 @@ export interface operations {
     list_visits_api_visits_get: {
         parameters: {
             query?: {
-                view?: "open" | "pending" | "inside" | "checkout" | "departure" | "exceptions" | "history";
+                view?: "open" | "pending" | "inside" | "checkout" | "departure" | "exceptions" | "reviewed" | "history";
                 offset?: number;
                 limit?: number;
             };

@@ -28,6 +28,7 @@ from apps.api.app.schemas.visit import (
     VisitPublic,
 )
 from apps.api.app.services.membership_service import JAKARTA, is_eligible
+from apps.api.app.services.review_log import check_hold
 from apps.api.app.services.visit_service import apply_command, lock_reference
 
 
@@ -77,7 +78,7 @@ def _passage_terms(db: Session, visit: ParkingVisit):
     return instant, snapshot.model_dump(mode="json")
 
 
-def _latest(db: Session, visit_id: UUID) -> EntryObservation | None:
+def latest_observation(db: Session, visit_id: UUID) -> EntryObservation | None:
     return db.scalar(
         select(EntryObservation)
         .where(EntryObservation.visit_id == visit_id)
@@ -88,7 +89,9 @@ def _latest(db: Session, visit_id: UUID) -> EntryObservation | None:
 
 def public_visit(db: Session, visit: ParkingVisit) -> VisitPublic:
     result = VisitPublic.model_validate(visit)
-    if visit.state == VisitState.PENDING_ENTRY and (pending := _latest(db, visit.id)):
+    if visit.state == VisitState.PENDING_ENTRY and (
+        pending := latest_observation(db, visit.id)
+    ):
         result.entry_review = EntrySimulation.model_validate(pending)
     return result
 
@@ -108,6 +111,7 @@ def simulate_entry(
         or attempt.status not in ("READY", "VERIFIED")
     ):
         raise HTTPException(409, "Verify the authorized entry attempt.")
+    check_hold(db, visit)
     observed = db.get(EntryObservation, body.request_id)
     if observed:
         if (
@@ -119,7 +123,7 @@ def simulate_entry(
                 409, "This reference belongs to another entry observation."
             )
     else:
-        prior = _latest(db, visit_id)
+        prior = latest_observation(db, visit_id)
         if (
             visit.state != VisitState.PENDING_ENTRY
             or visit.version != body.expected_version
@@ -147,21 +151,25 @@ def simulate_entry(
         db.commit()
 
     if body.outcome != "timeout":
-        passed = body.outcome == "passed"
-        if passed and observed.snapshot is None:
-            raise HTTPException(
-                409,
-                "Entry terms could not be verified at passage. Admin review required.",
-            )
-        command = VisitCommand(
-            command="confirm_entry" if passed else "cancel_entry",
-            visit_id=visit_id,
-            request_id=body.request_id,
-            expected_version=body.expected_version,
-            occurred_at=observed.occurred_at,
-            entry_snapshot=observed.snapshot,
-            reason=None if passed else "Vehicle reversed before crossing (simulation).",
-        )
-        apply_command(db, command, actor)
+        apply_observation(db, observed, actor)
         db.commit()
     return public_visit(db, visit)
+
+
+def apply_observation(db: Session, observed: EntryObservation, actor: User):
+    passed = observed.outcome == "passed"
+    if passed and observed.snapshot is None:
+        raise HTTPException(
+            409,
+            "Entry terms could not be verified at passage. Admin review required.",
+        )
+    command = VisitCommand(
+        command="confirm_entry" if passed else "cancel_entry",
+        visit_id=observed.visit_id,
+        request_id=observed.request_id,
+        expected_version=observed.expected_version,
+        occurred_at=observed.occurred_at,
+        entry_snapshot=observed.snapshot,
+        reason=None if passed else "Vehicle reversed before crossing (simulation).",
+    )
+    apply_command(db, command, actor)

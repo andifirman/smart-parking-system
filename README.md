@@ -415,6 +415,32 @@ while visible. Use **Refresh queue** to check immediately. Signing out or
 losing the session clears private rows and drafts. A fresh session loads the
 committed records without resending any payment or barrier request.
 
+### Resolve an exception
+
+Open **Visit queue**, choose **Exceptions**, then select **Review evidence**.
+Check the lane, plate, original OCR reads, time and any earlier decisions.
+Record what you checked and why. A second operator can review a saved case
+after a restart without taking over another operator's camera draft.
+
+- For a duplicate entry or unmatched exit, compare the physical vehicle with
+  the record. **Verify a corrected plate** creates a separate read. Continue
+  with that plate and run the normal lane checks again. The original visit
+  stays open. **Reviewed reads** retains the decision and original evidence.
+- After an interrupted entry, **Apply saved movement** uses the recorded
+  crossing time and original terms or the recorded reversal. A timeout alone
+  proves neither. Only confirm non-entry if you verified the vehicle did not
+  cross. Never substitute the current time for an earlier crossing.
+- For a disputed collection or uncertain departure, **Verify in Exit** starts
+  a fresh plate check. Reconcile the original payment or confirm the observed
+  passage through the existing Exit controls.
+- If evidence is missing or inconsistent, **Escalate to admin**. This holds
+  the selected read or visit. Only an admin can close a held read or release
+  a visit for fresh checks. Completing review never grants passage, adds a
+  penalty or changes a settled receipt.
+
+Run `uv run alembic upgrade head` before using these controls. Migration
+`61f721db3e6a` blocks rollback when it would discard review records.
+
 Migration `189c18a4280c` preserves older visits without guessing their pricing
 category. It prevents a downgrade that would erase recorded entry checks.
 

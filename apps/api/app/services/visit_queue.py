@@ -11,10 +11,12 @@ from apps.api.app.models.visit import (
     ParkingCheckout,
     ParkingSettlement,
     ParkingVisit,
+    ReviewEvent,
     VisitEvent,
     VisitState,
 )
 from apps.api.app.schemas.visit import VisitQueue, VisitView
+from apps.api.app.services.review_log import latest_outcome
 
 
 def list_visits(db: Session, view: VisitView, offset: int, limit: int) -> VisitQueue:
@@ -28,6 +30,7 @@ def list_visits(db: Session, view: VisitView, offset: int, limit: int) -> VisitQ
         "checkout": state == VisitState.CHECKOUT_PENDING,
         "departure": state == VisitState.AWAITING_DEPARTURE,
         "exceptions": state.in_(OPEN_STATES),
+        "reviewed": False,
         "history": state.not_in(OPEN_STATES),
     }
     # A recorded movement supersedes a timeout even if activation failed.
@@ -50,6 +53,7 @@ def list_visits(db: Session, view: VisitView, offset: int, limit: int) -> VisitQ
             ParkingVisit.plate,
             func.coalesce(exit_read.lane, ParkingVisit.lane).label("lane"),
             PlateAttempt.source.label("entry_source"),
+            literal("visit").label("scope"),
             exit_read.source.label("exit_source"),
             func.greatest(
                 VisitEvent.occurred_at,
@@ -103,19 +107,52 @@ def list_visits(db: Session, view: VisitView, offset: int, limit: int) -> VisitQ
         )
         .where(filters[view])
     )
-    if view == "exceptions":
+    if view in ("exceptions", "reviewed"):
         # Unidentified vehicles may have no visit. Never infer one from OCR candidates.
+        latest_id = (
+            select(func.max(ReviewEvent.id))
+            .where(ReviewEvent.attempt_id == PlateAttempt.id)
+            .correlate(PlateAttempt)
+            .scalar_subquery()
+        )
+        last = ReviewEvent.outcome
         fields = {
+            "plate": PlateAttempt.plate,
             "id": PlateAttempt.id,
+            "scope": literal("attempt"),
+            "entry_source": case(
+                (PlateAttempt.direction == "entry", PlateAttempt.source)
+            ),
+            "exit_source": case(
+                (PlateAttempt.direction == "exit", PlateAttempt.source)
+            ),
             "state": PlateAttempt.status,
             "lane": PlateAttempt.lane,
-            "updated_at": PlateAttempt.updated_at,
-            "issue": literal("identity"),
+            "updated_at": func.greatest(
+                ReviewEvent.recorded_at, PlateAttempt.updated_at
+            ),
+            "issue": case(
+                (last.in_(("duplicate_entry", "unmatched_exit", "escalated")), last),
+                else_="identity",
+            ),
             "barrier_opened": literal(False),
         }
-        attempts = select(
-            *(fields.get(key) for key in rows.selected_columns.keys())
-        ).where(PlateAttempt.status.in_(("HELD", "REVIEW", "RETRY")))
+        if view == "reviewed":
+            fields.update(state=literal("REVIEWED"), issue=None)
+            condition = last.in_(("rechecked", "corrected", "dismissed"))
+        else:
+            condition = or_(
+                last.in_(("duplicate_entry", "unmatched_exit", "escalated")),
+                and_(
+                    PlateAttempt.status.in_(("HELD", "REVIEW", "RETRY")), last.is_(None)
+                ),
+            )
+        attempts = (
+            select(*(fields.get(key) for key in rows.selected_columns.keys()))
+            .select_from(PlateAttempt)
+            .outerjoin(ReviewEvent, ReviewEvent.id == latest_id)
+            .where(condition)
+        )
         rows = rows.where(issue.is_not(None)).union_all(attempts)
 
     # Keep global occupancy and a bounded page on the same database snapshot.
@@ -158,6 +195,10 @@ def _visit_issue(inside):
     receipt = ParkingSettlement
     return case(
         (state.not_in(OPEN_STATES), None),
+        (
+            latest_outcome(ReviewEvent.visit_id == ParkingVisit.id) == "escalated",
+            "escalated",
+        ),
         (
             or_(
                 Vehicle.plate != ParkingVisit.plate,

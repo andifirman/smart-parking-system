@@ -33,6 +33,7 @@ from apps.api.app.schemas.visit import (
     VisitCommand,
 )
 from apps.api.app.services import membership_service
+from apps.api.app.services.review_log import check_hold
 from apps.api.app.services.membership_config_service import apply_membership_benefit
 from apps.api.app.services.pricing_service import (
     calculate_parking_charge,
@@ -191,6 +192,7 @@ def apply_command(
         )
         if visit is None:
             raise HTTPException(404, "Parking visit not found.")
+        check_hold(db, visit)
         if visit.state != before or visit.version != body.expected_version:
             raise HTTPException(409, "Invalid transition or outdated parking visit.")
         last = db.scalar(
